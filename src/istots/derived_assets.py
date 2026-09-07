@@ -1,38 +1,38 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 
-from istots.llama_mmproj import DEFAULT_MIN_PIXELS, default_materialized_mmproj_path
+from istots.llama_mmproj import DEFAULT_MIN_PIXELS
 
 DERIVED_MMPROJ_ROOT_ENV = "ISTOTS_DERIVED_MMPROJ_DIR"
+# Increment when the materialization algorithm changes.
+MMPROJ_DERIVATION_VERSION = "1"
 
 
-def default_derived_mmproj_root(models_dir: Path | None = None) -> Path:
+def default_derived_mmproj_root() -> Path:
     configured = os.environ.get(DERIVED_MMPROJ_ROOT_ENV)
     if configured:
         return Path(configured).expanduser().resolve()
-
-    models_root = _default_models_root(models_dir=models_dir)
-    return (models_root.parent / "derived" / "mmproj").resolve()
+    cache = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache")))
+    return (cache / "istots" / "derived" / "mmproj").expanduser().resolve()
 
 
 def resolve_derived_mmproj_output_path(
     *,
     base_mmproj: Path,
-    models_dir: Path | None = None,
     min_pixels: int = DEFAULT_MIN_PIXELS,
     derived_root: Path | None = None,
 ) -> Path:
-    root = (derived_root or default_derived_mmproj_root(models_dir=models_dir)).expanduser().resolve()
-    filename = default_materialized_mmproj_path(base_mmproj, min_pixels).name
-    return (root / base_mmproj.parent.name / filename).resolve()
-
-
-def _default_models_root(models_dir: Path | None) -> Path:
-    if models_dir is not None:
-        return models_dir.expanduser().resolve()
-    configured = os.environ.get("ISTOTS_MODELS_DIR")
-    if configured:
-        return Path(configured).expanduser().resolve()
-    return (Path.home() / ".cache" / "istots" / "models").resolve()
+    if min_pixels <= 0:
+        raise ValueError("min_pixels must be positive")
+    with base_mmproj.open("rb") as handle:
+        source_hash = hashlib.file_digest(handle, "sha256").hexdigest()
+    root = (derived_root or default_derived_mmproj_root()).expanduser().resolve()
+    return (
+        root
+        / source_hash
+        / f"v{MMPROJ_DERIVATION_VERSION}"
+        / f"mmproj.minpix{min_pixels}.gguf"
+    )

@@ -54,7 +54,7 @@ def test_llama_server_backend_starts_runtime_and_recognizes(monkeypatch, tmp_pat
         lambda proc: stopped.append(proc),
     )
 
-    backend = LlamaServerOCRBackend(max_new_tokens=64, models_dir=tmp_path)
+    backend = LlamaServerOCRBackend(max_new_tokens=64)
     try:
         assert backend.recognize_batch([Image.new("RGB", (2, 2), "white")]) == ["abc"]
     finally:
@@ -119,7 +119,7 @@ def test_llama_server_backend_applies_length_fallback_for_main_ocr(monkeypatch, 
         lambda proc: None,
     )
 
-    backend = LlamaServerOCRBackend(max_new_tokens=256, models_dir=tmp_path)
+    backend = LlamaServerOCRBackend(max_new_tokens=256)
     try:
         assert backend.recognize(Image.new("RGB", (2, 2), "white")) == "good"
     finally:
@@ -176,7 +176,7 @@ def test_llama_server_backend_skips_length_fallback_outside_main_ocr(monkeypatch
         lambda proc: None,
     )
 
-    backend = LlamaServerOCRBackend(max_new_tokens=256, models_dir=tmp_path, role="detector")
+    backend = LlamaServerOCRBackend(max_new_tokens=256, role="detector")
     try:
         assert backend.recognize(Image.new("RGB", (2, 2), "white")) == "kept"
     finally:
@@ -211,7 +211,7 @@ def test_llama_server_backend_rejects_missing_assets(monkeypatch, tmp_path: Path
     )
 
     try:
-        LlamaServerOCRBackend(models_dir=tmp_path)
+        LlamaServerOCRBackend()
     except RuntimeError as exc:
         assert "required llama-server runtime assets are missing" in str(exc)
     else:
@@ -276,7 +276,6 @@ def test_llama_server_backend_restarts_after_request_budget(monkeypatch, tmp_pat
 
     backend = LlamaServerOCRBackend(
         max_new_tokens=64,
-        models_dir=tmp_path,
         max_requests_per_instance=2,
     )
     try:
@@ -378,7 +377,7 @@ def test_llama_server_backend_applies_default_request_budget_for_paddle_roles(mo
         lambda proc: None,
     )
 
-    backend = LlamaServerOCRBackend(models_dir=tmp_path)
+    backend = LlamaServerOCRBackend()
     try:
         assert backend.max_requests_per_instance == LOCAL_PADDLE_MAX_REQUESTS_PER_INSTANCE
     finally:

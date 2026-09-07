@@ -58,7 +58,12 @@ def materialize_mmproj(
     if min_pixels <= 0:
         raise RuntimeError("min_pixels must be positive")
 
-    output = (output_path or default_materialized_mmproj_path(base_mmproj, min_pixels)).expanduser().resolve()
+    from istots.derived_assets import resolve_derived_mmproj_output_path
+
+    output = (
+        output_path
+        or resolve_derived_mmproj_output_path(base_mmproj=base_mmproj, min_pixels=min_pixels)
+    ).expanduser().resolve()
     if output == base_mmproj:
         raise RuntimeError("output path must differ from the base mmproj path")
     output.parent.mkdir(parents=True, exist_ok=True)

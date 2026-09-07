@@ -38,7 +38,6 @@ class SetupRequest:
     qwen_corrector_model_id: str = model_store.DEFAULT_QWEN_CORRECTOR_MODEL_ID
     qwen_corrector_model_filename: str = model_store.DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME
     qwen_corrector_mmproj_filename: str = model_store.DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME
-    models_dir: Path | None = None
     force: bool = False
     support_dir: Path | None = None
     gguf_py_base_url: str | None = None
@@ -75,7 +74,6 @@ def execute_setup_request(
         install_prerequisites=request.install_prerequisites,
         with_hf_fallback=request.with_hf_fallback,
         with_qwen_corrector=request.with_qwen_corrector,
-        models_dir=request.models_dir,
         force=request.force,
     )
     try:
@@ -128,7 +126,6 @@ def execute_setup_request(
             qwen_corrector_model_id=request.qwen_corrector_model_id,
             qwen_corrector_model_filename=request.qwen_corrector_model_filename,
             qwen_corrector_mmproj_filename=request.qwen_corrector_mmproj_filename,
-            models_dir=request.models_dir,
             force=request.force,
             support_dir=request.support_dir,
             gguf_py_base_url=request.gguf_py_base_url,

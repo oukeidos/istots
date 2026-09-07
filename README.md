@@ -487,10 +487,24 @@ useful in real work.
   rotate to a new key, or stop using the cloud corrector on the current
   machine.
 
+## Model Storage (CLI)
+
+Models use the standard Hugging Face cache (`~/.cache/huggingface/hub` by
+default), respecting `HF_HUB_CACHE`, `HF_HOME`, and `XDG_CACHE_HOME`.
+Run `istots setup` to download models; conversion uses installed files offline.
+Default bundles retain pinned versions and SHA256 verification.
+`--force` re-downloads selected files without deleting other cached models.
+
+Generated mmproj files remain in the app's derived cache, configurable through
+`ISTOTS_DERIVED_MMPROJ_DIR`. Original models are never modified.
+`--models-dir` and `ISTOTS_MODELS_DIR` have been removed; explicit local model
+paths remain supported.
+
 ## Environment Variables
 
 The most relevant environment variables are `ISTOTS_LLAMA_SERVER_PATH` for the
-`llama-server` binary, `ISTOTS_MODELS_DIR` for the local model cache root,
+`llama-server` binary, `HF_HUB_CACHE` (or `HF_HOME`) for the shared Hugging Face model cache,
+`ISTOTS_DERIVED_MMPROJ_DIR` for generated projectors,
 `ISTOTS_SUPPORT_DIR` for the optional pinned `gguf` snapshot support cache,
 `ISTOTS_AUTH_CONFIG_PATH` for the local Gemini auth config file, and
 `GEMINI_API_KEY` for shell-based Gemini API key resolution.

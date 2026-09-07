@@ -91,7 +91,6 @@ def test_execute_doctor_plan_dispatches_runtime_paddle(monkeypatch, tmp_path: Pa
         DoctorRequest(
             category="runtime",
             target="paddle",
-            models_dir=tmp_path,
             paddle_profile="cpu",
             paddle_port=19001,
         )
@@ -100,7 +99,7 @@ def test_execute_doctor_plan_dispatches_runtime_paddle(monkeypatch, tmp_path: Pa
 
     assert isinstance(result, DoctorResult)
     assert result.category == "runtime"
-    assert captured["models_dir"] == tmp_path
+    assert "models_dir" not in captured
     assert captured["overrides"].profile == "cpu"
     assert captured["overrides"].port == 19001
 

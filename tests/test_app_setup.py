@@ -84,7 +84,6 @@ def test_execute_setup_request_bootstraps_managed_runtime_and_emits_progress(
     progress_events: list[SetupProgressEvent] = []
     result = execute_setup_request(
         SetupRequest(
-            models_dir=tmp_path / "models",
             derived_mmproj_output_path=tmp_path / "derived" / "custom-mmproj.minpix32768.gguf",
             bootstrap_managed_runtime=True,
             runtime_variant="auto",
@@ -125,7 +124,7 @@ def test_execute_setup_request_records_diagnostic_events(monkeypatch, tmp_path: 
         lambda **kwargs: artifacts,
     )
 
-    result = execute_setup_request(SetupRequest(models_dir=tmp_path / "models"))
+    result = execute_setup_request(SetupRequest())
 
     assert result.artifacts is artifacts
     assert seen == [
@@ -149,7 +148,7 @@ def test_execute_setup_request_records_diagnostic_error(monkeypatch, tmp_path: P
     )
 
     with pytest.raises(Exception, match="boom"):
-        execute_setup_request(SetupRequest(models_dir=tmp_path / "models"))
+        execute_setup_request(SetupRequest())
 
     assert seen == [
         "setup_request_start",
@@ -177,7 +176,7 @@ def test_execute_setup_request_can_skip_completion_event(monkeypatch, tmp_path: 
 
     progress_events: list[SetupProgressEvent] = []
     execute_setup_request(
-        SetupRequest(models_dir=tmp_path / "models"),
+        SetupRequest(),
         progress_callback=progress_events.append,
         emit_completion_event=False,
     )
@@ -196,6 +195,6 @@ def test_execute_setup_request_cancels_before_model_setup(monkeypatch, tmp_path:
 
     with pytest.raises(Exception, match="setup cancelled during startup"):
         execute_setup_request(
-            SetupRequest(models_dir=tmp_path / "models"),
+            SetupRequest(),
             cancel_event=cancel_event,
         )

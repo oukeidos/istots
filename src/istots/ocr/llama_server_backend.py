@@ -44,7 +44,6 @@ class LlamaServerOCRBackend:
     max_new_tokens: int = 256
     model_path: Path | None = None
     mmproj_path: Path | None = None
-    models_dir: Path | None = None
     role: str = "ocr"
     profile: str = "auto"
     binary_path: Path | None = None
@@ -108,7 +107,6 @@ class LlamaServerOCRBackend:
             self._launch_spec = build_llama_server_launch_spec(
                 role=normalized_role,
                 binary_path=resolved_binary,
-                models_dir=self.models_dir,
                 host=self.host,
                 overrides=overrides,
             )

@@ -204,15 +204,6 @@ def _add_convert_arguments(parser: argparse.ArgumentParser) -> None:
         ),
     )
     parser.add_argument(
-        "--models-dir",
-        type=Path,
-        default=None,
-        help=(
-            "Local model cache root (default: ~/.cache/istots/models "
-            "or ISTOTS_MODELS_DIR)."
-        ),
-    )
-    parser.add_argument(
         "--max-items",
         type=int,
         default=None,
@@ -490,15 +481,6 @@ def _add_smoke_arguments(parser: argparse.ArgumentParser) -> None:
         help=(
             "Directory for smoke artifacts. Without this flag, smoke uses a temporary "
             "directory and removes it after a successful run."
-        ),
-    )
-    parser.add_argument(
-        "--models-dir",
-        type=Path,
-        default=None,
-        help=(
-            "Local model cache root (default: ~/.cache/istots/models "
-            "or ISTOTS_MODELS_DIR)."
         ),
     )
     parser.add_argument(
@@ -800,15 +782,6 @@ def _add_setup_arguments(parser: argparse.ArgumentParser) -> None:
         ),
     )
     parser.add_argument(
-        "--models-dir",
-        type=Path,
-        default=None,
-        help=(
-            "Local model cache root (default: ~/.cache/istots/models "
-            "or ISTOTS_MODELS_DIR)."
-        ),
-    )
-    parser.add_argument(
         "--force",
         action="store_true",
         help="Re-download and re-materialize even when local cache already exists",
@@ -890,7 +863,7 @@ def _add_materialize_mmproj_arguments(parser: argparse.ArgumentParser) -> None:
         "--output",
         type=Path,
         default=None,
-        help="Derived mmproj output path (default: alongside base as *.minpix32768.gguf)",
+        help="Derived mmproj output path (default: app derived cache, keyed by source hash and settings)",
     )
     parser.add_argument(
         "--min-pixels",
@@ -955,15 +928,6 @@ def _add_doctor_arguments(parser: argparse.ArgumentParser) -> None:
             "Structured doctor target. "
             "`runtime`: `paddle` or `qwen`; `auth`: `gemini`; "
             "`workflow`: `default`, `wider`, `corrector-qwen`, or `corrector-gemini`."
-        ),
-    )
-    parser.add_argument(
-        "--models-dir",
-        type=Path,
-        default=None,
-        help=(
-            "Local model cache root (default: ~/.cache/istots/models "
-            "or ISTOTS_MODELS_DIR)."
         ),
     )
     parser.add_argument(
@@ -1170,7 +1134,6 @@ def run_setup(args: argparse.Namespace) -> int:
                 qwen_corrector_model_id=args.qwen_corrector_model_id,
                 qwen_corrector_model_filename=args.qwen_corrector_model_filename,
                 qwen_corrector_mmproj_filename=args.qwen_corrector_mmproj_filename,
-                models_dir=args.models_dir,
                 force=args.force,
                 support_dir=args.support_dir,
                 gguf_py_base_url=args.gguf_py_base_url,
@@ -1321,7 +1284,6 @@ def _build_doctor_request(args: argparse.Namespace) -> DoctorRequest:
     return DoctorRequest(
         category=args.doctor_category,
         target=args.doctor_target,
-        models_dir=args.models_dir,
         min_pixels=args.min_pixels,
         explicit_binary_path=args.llama_server_path,
         host=args.host,
@@ -1397,7 +1359,6 @@ def _build_smoke_request(args: argparse.Namespace) -> SmokeRequest:
     return SmokeRequest(
         input_sup=args.input_sup,
         output_dir=args.output_dir,
-        models_dir=args.models_dir,
         max_new_tokens=args.max_new_tokens,
         ocr_mode=args.ocr_mode,
         paddle_profile=args.paddle_profile,
@@ -1544,7 +1505,6 @@ def _build_convert_request(args: argparse.Namespace) -> ConvertRequest:
         hf_device=args.hf_device,
         hf_dtype=args.hf_dtype,
         model_id=args.model_id,
-        models_dir=args.models_dir,
         max_items=args.max_items,
         max_new_tokens=args.max_new_tokens,
         ocr_mode=args.ocr_mode,

@@ -26,7 +26,12 @@ from istots.llama_runtime import (
     run_llama_server_doctor,
     run_llama_server_launch_spec_doctor,
 )
-from istots.model_store import ensure_local_qwen_corrector_assets
+from istots.model_store import (
+    DEFAULT_GGUF_RUNTIME_BUNDLE,
+    DEFAULT_QWEN_CORRECTOR_BUNDLE,
+    default_hf_cache_dir,
+    ensure_local_qwen_corrector_assets,
+)
 from istots.ocr import OCREngine, PaddleOCRVLRuntimeOverrides, Qwen35RuntimeOverrides
 from istots.ocr import LOCAL_PADDLE_CTX_SIZE
 from istots.pipeline import convert_sup_to_srt
@@ -56,6 +61,13 @@ def _report_to_check(name: str, report: LlamaServerDoctorReport) -> DoctorCheckR
         return str(getattr(value, "value", value))
 
     details: list[tuple[str, str]] = [
+        ("hf_cache", str(default_hf_cache_dir())),
+        (
+            "default_bundle_revision",
+            (DEFAULT_QWEN_CORRECTOR_BUNDLE
+             if report.role == LlamaServerRole.CORRECTOR
+             else DEFAULT_GGUF_RUNTIME_BUNDLE).revision,
+        ),
         ("role", _detail_value(report.role)),
         ("profile", _detail_value(report.profile)),
     ]
@@ -82,7 +94,6 @@ def _report_to_check(name: str, report: LlamaServerDoctorReport) -> DoctorCheckR
 
 def run_paddle_runtime_doctor(
     *,
-    models_dir: Path | None = None,
     min_pixels: int = 32768,
     explicit_binary_path: Path | None = None,
     host: str = DEFAULT_LLAMA_SERVER_HOST,
@@ -97,7 +108,6 @@ def run_paddle_runtime_doctor(
             f"runtime:{role.value}",
             run_llama_server_doctor(
                 role=role,
-                models_dir=models_dir,
                 min_pixels=min_pixels,
                 explicit_binary_path=explicit_binary_path,
                 host=host,
@@ -130,7 +140,6 @@ def _resolve_qwen_runtime_overrides(
 
 def run_qwen_runtime_doctor(
     *,
-    models_dir: Path | None = None,
     explicit_binary_path: Path | None = None,
     host: str = DEFAULT_LLAMA_SERVER_HOST,
     overrides: Qwen35RuntimeOverrides | None = None,
@@ -166,7 +175,7 @@ def run_qwen_runtime_doctor(
             model_path = explicit_model_path.expanduser().resolve()
             mmproj_path = explicit_mmproj_path.expanduser().resolve()
         else:
-            model_path, mmproj_path = ensure_local_qwen_corrector_assets(models_dir=models_dir)
+            model_path, mmproj_path = ensure_local_qwen_corrector_assets()
     except Exception as exc:
         return DoctorSuiteResult(
             category="runtime",
@@ -266,7 +275,6 @@ def run_workflow_doctor(
     *,
     workflow: str,
     input_sup: Path,
-    models_dir: Path | None = None,
     min_pixels: int = 32768,
     explicit_binary_path: Path | None = None,
     host: str = DEFAULT_LLAMA_SERVER_HOST,
@@ -308,7 +316,7 @@ def run_workflow_doctor(
                     model_path = explicit_qwen_model_path.expanduser().resolve()
                     mmproj_path = explicit_qwen_mmproj_path.expanduser().resolve()
                 else:
-                    model_path, mmproj_path = ensure_local_qwen_corrector_assets(models_dir=models_dir)
+                    model_path, mmproj_path = ensure_local_qwen_corrector_assets()
                 workflow_corrector = CorrectorConfig(
                     mode=CorrectorMode.QWEN_LOCAL,
                     local_model_path=model_path,
@@ -324,7 +332,6 @@ def run_workflow_doctor(
                     )
                 )
             qwen_suite = run_qwen_runtime_doctor(
-                models_dir=models_dir,
                 explicit_binary_path=explicit_binary_path,
                 host=host,
                 overrides=qwen_overrides,
@@ -345,7 +352,6 @@ def run_workflow_doctor(
             checks.append(
                 _run_workflow_smoke_check(
                     input_sup=input_sup,
-                    models_dir=models_dir,
                     detector_mode="wider" if normalized == "wider" else "default",
                     explicit_binary_path=explicit_binary_path,
                     host=host,
@@ -371,7 +377,6 @@ def _remove_temp_artifact_dir(output_dir: Path, *, label: str) -> None:
 def _run_workflow_smoke_check(
     *,
     input_sup: Path,
-    models_dir: Path | None,
     detector_mode: str,
     explicit_binary_path: Path | None,
     host: str,
@@ -396,7 +401,6 @@ def _run_workflow_smoke_check(
             detector_mode=detector_mode,
             corrector_config=corrector_config,
             model_id="PaddlePaddle/PaddleOCR-VL-1.5",
-            models_dir=models_dir,
             local_files_only=True,
             runtime_binary_path=explicit_binary_path,
             runtime_host=host,

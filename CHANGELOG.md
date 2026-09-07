@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0] - 2026-09-08
+
+- Stores CLI models in the shared Hugging Face cache while keeping generated projectors separate.
+
 ## [0.4.7] - 2026-04-23
 - Improves Windows desktop setup by trying approved local runtime fallbacks, reducing repeated blocked launches, and showing clearer failure details when setup cannot finish.
 

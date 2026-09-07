@@ -146,8 +146,6 @@ def test_run_setup_downloads_primary_runtime_assets_by_default(monkeypatch, tmp_
             "setup",
             "--gguf-model-id",
             "gguf/model",
-            "--models-dir",
-            str(tmp_path),
             "--gguf-source-mode",
             "installed",
             "--quiet",
@@ -159,7 +157,7 @@ def test_run_setup_downloads_primary_runtime_assets_by_default(monkeypatch, tmp_
     assert captured["hf_model_id"] == model_store.DEFAULT_MODEL_ID
     assert captured["gguf_model_id"] == "gguf/model"
     assert captured["with_qwen_corrector"] is False
-    assert captured["models_dir"] == tmp_path
+    assert "models_dir" not in captured
     assert captured["gguf_source_mode"] == "installed"
     assert captured["min_pixels"] == 32768
 
@@ -364,8 +362,6 @@ def test_run_doctor_runtime_paddle_passes_family_overrides(monkeypatch, tmp_path
             "doctor",
             "runtime",
             "paddle",
-            "--models-dir",
-            str(tmp_path),
             "--paddle-profile",
             "cpu",
             "--paddle-port",
@@ -380,7 +376,7 @@ def test_run_doctor_runtime_paddle_passes_family_overrides(monkeypatch, tmp_path
     )
 
     assert rc == 0
-    assert captured["models_dir"] == tmp_path
+    assert "models_dir" not in captured
     overrides = captured["overrides"]
     assert overrides.profile == "cpu"
     assert overrides.port == 19001
@@ -681,7 +677,7 @@ def test_run_convert_defaults_to_llama_server(monkeypatch, tmp_path: Path) -> No
     assert captured["engine"] == "llama-server"
     assert captured["ocr_mode"] == "default"
     assert captured["local_files_only"] is False
-    assert captured["models_dir"] is None
+    assert "models_dir" not in captured
 
 
 def test_run_smoke_requires_input_sup(capsys) -> None:
@@ -771,7 +767,7 @@ def test_run_smoke_uses_explicit_sample_and_auto_detector(monkeypatch, tmp_path:
     assert captured["detector_output"] == (output_dir / "sample.detector.jsonl").resolve()
     assert captured["engine"] == "llama-server"
     assert captured["ocr_mode"] == "default"
-    assert captured["models_dir"] is None
+    assert "models_dir" not in captured
     assert captured["use_temp_ocr_image_files"] is True
 
 

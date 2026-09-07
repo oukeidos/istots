@@ -173,18 +173,18 @@ def test_build_llama_server_command_appends_context_and_reasoning_flags() -> Non
 
 def test_resolve_llama_server_role_assets_uses_derived_mmproj_for_fast_role(monkeypatch, tmp_path: Path) -> None:
     gguf_dir = tmp_path / "PaddlePaddle__PaddleOCR-VL-1.5-GGUF"
+    gguf_dir.mkdir()
+    (gguf_dir / "PaddleOCR-VL-1.5-mmproj.gguf").write_bytes(b"projector")
     monkeypatch.setattr(llama_runtime, "resolve_local_model_path", lambda model_id, models_dir=None: gguf_dir)
 
     assets = llama_runtime.resolve_llama_server_role_assets(
         llama_runtime.LlamaServerRole.OCR_FAST,
-        models_dir=tmp_path,
         min_pixels=32768,
     )
 
     assert assets.model_path == (gguf_dir / "PaddleOCR-VL-1.5.gguf").resolve()
     assert assets.mmproj_path == resolve_derived_mmproj_output_path(
         base_mmproj=gguf_dir / "PaddleOCR-VL-1.5-mmproj.gguf",
-        models_dir=tmp_path,
         min_pixels=32768,
     )
 
@@ -870,16 +870,19 @@ def test_start_llama_server_waits_on_connect_host(monkeypatch, tmp_path: Path) -
     try:
         assert waited_on == [("127.0.0.1", 18080)]
         assert popen_kwargs_seen
-        assert popen_kwargs_seen[0]["creationflags"] & getattr(
-            llama_runtime.subprocess,
-            "CREATE_NO_WINDOW",
-            0,
-        )
-        assert popen_kwargs_seen[0]["creationflags"] & getattr(
-            llama_runtime.subprocess,
-            "CREATE_NEW_PROCESS_GROUP",
-            0,
-        )
+        if os.name == "nt":
+            assert popen_kwargs_seen[0]["creationflags"] & getattr(
+                llama_runtime.subprocess,
+                "CREATE_NO_WINDOW",
+                0,
+            )
+            assert popen_kwargs_seen[0]["creationflags"] & getattr(
+                llama_runtime.subprocess,
+                "CREATE_NEW_PROCESS_GROUP",
+                0,
+            )
+        else:
+            assert "creationflags" not in popen_kwargs_seen[0]
         assert popen_kwargs_seen[0]["env"] == {"PATH": "clean"}
     finally:
         llama_runtime.stop_llama_server(process)

@@ -371,7 +371,6 @@ class ConvertRequest:
     hf_device: str = "auto"
     hf_dtype: str = "auto"
     model_id: str = model_store.DEFAULT_MODEL_ID
-    models_dir: Path | None = None
     max_items: int | None = None
     max_new_tokens: int = 256
     ocr_mode: str = "default"
@@ -423,7 +422,6 @@ class ConvertExecutionPlan:
     hf_device: str
     hf_dtype: str
     model_id: str
-    models_dir: Path | None
     max_items: int | None
     max_new_tokens: int
     ocr_mode: str
@@ -491,7 +489,6 @@ def plan_convert_request(request: ConvertRequest) -> ConvertExecutionPlan:
         try:
             resolved_hf_model_path = model_store.ensure_local_model(
                 model_id=request.model_id,
-                models_dir=request.models_dir,
             )
         except Exception as exc:
             raise ConvertPreparationError(f"model check failed: {exc}") from exc
@@ -514,7 +511,6 @@ def plan_convert_request(request: ConvertRequest) -> ConvertExecutionPlan:
         hf_device=request.hf_device,
         hf_dtype=request.hf_dtype,
         model_id=model_id,
-        models_dir=request.models_dir,
         max_items=request.max_items,
         max_new_tokens=request.max_new_tokens,
         ocr_mode=request.ocr_mode,
@@ -560,7 +556,6 @@ def execute_convert_plan(
         detector_family_addon=plan.detector_family_addon,
         corrector_config=plan.corrector_config,
         model_id=plan.model_id,
-        models_dir=plan.models_dir,
         max_items=plan.max_items,
         max_new_tokens=plan.max_new_tokens,
         local_files_only=plan.local_files_only,
@@ -728,7 +723,7 @@ def _build_corrector_config(
                 (
                     resolved_corrector_model_path,
                     resolved_corrector_mmproj_path,
-                ) = model_store.ensure_local_qwen_corrector_assets(models_dir=request.models_dir)
+                ) = model_store.ensure_local_qwen_corrector_assets()
             except Exception as exc:
                 raise ConvertPreparationError(f"corrector asset check failed: {exc}") from exc
 

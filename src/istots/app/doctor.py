@@ -40,7 +40,6 @@ class DoctorResult:
 class DoctorRequest:
     category: str | None = None
     target: str | None = None
-    models_dir: Path | None = None
     min_pixels: int = 32768
     explicit_binary_path: Path | None = None
     host: str = "127.0.0.1"
@@ -73,7 +72,6 @@ class DoctorRequest:
 class DoctorExecutionPlan:
     category: str
     target: str
-    models_dir: Path | None
     min_pixels: int
     explicit_binary_path: Path | None
     host: str
@@ -113,7 +111,6 @@ def plan_doctor_request(request: DoctorRequest) -> DoctorExecutionPlan:
     return DoctorExecutionPlan(
         category=category,
         target=normalized_target,
-        models_dir=request.models_dir,
         min_pixels=request.min_pixels,
         explicit_binary_path=request.explicit_binary_path,
         host=request.host,
@@ -153,7 +150,6 @@ def execute_doctor_plan(plan: DoctorExecutionPlan) -> DoctorResult:
     raw_result = None
     if plan.category == "runtime" and plan.target == "paddle":
         raw_result = doctor_module.run_paddle_runtime_doctor(
-            models_dir=plan.models_dir,
             min_pixels=plan.min_pixels,
             explicit_binary_path=plan.explicit_binary_path,
             host=plan.host,
@@ -162,7 +158,6 @@ def execute_doctor_plan(plan: DoctorExecutionPlan) -> DoctorResult:
         )
     elif plan.category == "runtime" and plan.target == "qwen":
         raw_result = doctor_module.run_qwen_runtime_doctor(
-            models_dir=plan.models_dir,
             explicit_binary_path=plan.explicit_binary_path,
             host=plan.host,
             overrides=plan.qwen_overrides,
@@ -176,7 +171,6 @@ def execute_doctor_plan(plan: DoctorExecutionPlan) -> DoctorResult:
         raw_result = doctor_module.run_workflow_doctor(
             workflow=plan.target,
             input_sup=plan.input_sup,
-            models_dir=plan.models_dir,
             min_pixels=plan.min_pixels,
             explicit_binary_path=plan.explicit_binary_path,
             host=plan.host,

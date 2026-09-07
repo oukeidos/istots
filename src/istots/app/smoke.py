@@ -40,7 +40,6 @@ class SmokeOutputPolicy:
 class SmokeRequest:
     input_sup: Path
     output_dir: Path | None = None
-    models_dir: Path | None = None
     max_new_tokens: int = 256
     ocr_mode: str = "default"
     paddle_profile: str = "auto"
@@ -136,7 +135,6 @@ def plan_smoke_request(
         hf_device="auto",
         hf_dtype="auto",
         model_id=DEFAULT_MODEL_ID,
-        models_dir=request.models_dir,
         max_items=None,
         max_new_tokens=request.max_new_tokens,
         ocr_mode=request.ocr_mode,

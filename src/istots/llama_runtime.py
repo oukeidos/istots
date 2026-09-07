@@ -998,18 +998,12 @@ def cleanup_stale_managed_llama_server_processes() -> bool:
 def resolve_llama_server_role_assets(
     role: str | LlamaServerRole,
     *,
-    models_dir: Path | None = None,
     min_pixels: int = 32768,
 ) -> LlamaServerRoleAssets:
     normalized_role = normalize_llama_server_role(role)
-    gguf_dir = resolve_local_model_path(DEFAULT_GGUF_MODEL_ID, models_dir=models_dir)
+    gguf_dir = resolve_local_model_path(DEFAULT_GGUF_MODEL_ID)
     model_path = (gguf_dir / DEFAULT_GGUF_FILENAME).resolve()
     base_mmproj_path = (gguf_dir / DEFAULT_GGUF_MMPROJ_FILENAME).resolve()
-    fast_mmproj_path = resolve_derived_mmproj_output_path(
-        base_mmproj=base_mmproj_path,
-        models_dir=models_dir,
-        min_pixels=min_pixels,
-    )
 
     if normalized_role is LlamaServerRole.OCR:
         return LlamaServerRoleAssets(
@@ -1018,6 +1012,10 @@ def resolve_llama_server_role_assets(
             mmproj_path=base_mmproj_path,
         )
     if normalized_role is LlamaServerRole.OCR_FAST:
+        fast_mmproj_path = resolve_derived_mmproj_output_path(
+            base_mmproj=base_mmproj_path,
+            min_pixels=min_pixels,
+        )
         return LlamaServerRoleAssets(
             role=normalized_role,
             model_path=model_path,
@@ -1048,7 +1046,6 @@ def build_llama_server_launch_spec(
     *,
     role: str | LlamaServerRole,
     binary_path: Path,
-    models_dir: Path | None = None,
     min_pixels: int = 32768,
     host: str = DEFAULT_LLAMA_SERVER_HOST,
     overrides: LlamaServerOverrides | None = None,
@@ -1058,7 +1055,6 @@ def build_llama_server_launch_spec(
     normalized_profile = normalize_llama_server_profile(normalized_overrides.profile)
     assets = resolve_llama_server_role_assets(
         normalized_role,
-        models_dir=models_dir,
         min_pixels=min_pixels,
     )
     return LlamaServerLaunchSpec(
@@ -1472,7 +1468,6 @@ def run_llama_server_launch_spec_doctor(
 def run_llama_server_doctor(
     *,
     role: str | LlamaServerRole,
-    models_dir: Path | None = None,
     min_pixels: int = 32768,
     explicit_binary_path: Path | None = None,
     host: str = DEFAULT_LLAMA_SERVER_HOST,
@@ -1504,7 +1499,6 @@ def run_llama_server_doctor(
         launch_spec = build_llama_server_launch_spec(
             role=normalized_role,
             binary_path=binary_path,
-            models_dir=models_dir,
             min_pixels=min_pixels,
             host=host,
             overrides=normalized_overrides,

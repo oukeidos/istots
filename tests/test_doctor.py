@@ -18,6 +18,8 @@ def test_report_to_check_accepts_string_profile() -> None:
 
     assert check.ok is True
     assert dict(check.details) == {
+        "hf_cache": str(doctor.default_hf_cache_dir()),
+        "default_bundle_revision": doctor.DEFAULT_GGUF_RUNTIME_BUNDLE.revision,
         "role": "ocr",
         "profile": "auto",
     }
@@ -65,7 +67,6 @@ def test_build_llama_server_launch_spec_normalizes_string_profile(monkeypatch, t
     spec = llama_runtime.build_llama_server_launch_spec(
         role=llama_runtime.LlamaServerRole.OCR,
         binary_path=tmp_path / "llama-server",
-        models_dir=tmp_path,
         overrides=llama_runtime.LlamaServerOverrides(profile="cpu", ctx_size=3072),
     )
 
@@ -97,7 +98,6 @@ def test_run_workflow_smoke_check_cleans_temp_artifacts_on_success(monkeypatch, 
 
     check = doctor._run_workflow_smoke_check(  # noqa: SLF001
         input_sup=tmp_path / "input.sup",
-        models_dir=None,
         detector_mode="default",
         explicit_binary_path=None,
         host="127.0.0.1",
@@ -134,7 +134,6 @@ def test_run_workflow_smoke_check_keeps_temp_artifacts_on_failure(monkeypatch, t
 
     check = doctor._run_workflow_smoke_check(  # noqa: SLF001
         input_sup=tmp_path / "input.sup",
-        models_dir=None,
         detector_mode="default",
         explicit_binary_path=None,
         host="127.0.0.1",
