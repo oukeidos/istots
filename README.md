@@ -1,51 +1,29 @@
 # IStoTS: Image Subtitles to Text Subtitles
 
-`istots` converts Blu-ray `SUP` subtitles into `SRT` subtitles with
-PaddleOCR-VL 1.5. Many older subtitle OCR tools are built around Tesseract or
-similar OCR engines. Those tools are mature, fully offline, and often fast,
-especially on clean English subtitles. `istots` instead uses a
-vision-language-model OCR stack chosen for strong `SUP` handling. It is
-slower, but it is usually more accurate on multilingual subtitles, especially
-on CJK-heavy material and mixed-language lines.
-
-`istots` also adds two quality-focused features. It can detect likely OCR
-errors and send only those rows to a stronger correction model, either
-Qwen3.5 35B A3B locally or Gemini 3.1 Pro in the cloud. For Japanese
-subtitles, it can also remove furigana before OCR. Furigana are small kana
-reading guides printed next to kanji, and they often become noise in OCR
-output.
+`istots` converts Blu-ray `SUP` subtitles into `SRT` with PaddleOCR-VL 1.6.
+It can select likely OCR errors for correction with local Qwen3.5 or cloud
+Gemini, and mask Japanese furigana before recognition.
 
 ## CLI From Source
 
-IStoTS is maintained as a command-line tool. The experimental desktop GUI and
-Windows installer are retired and are no longer built or supported. Historical
-GUI releases do not establish compatibility with current models or runtimes.
-
-The CLI provides detector modes, local and cloud correction, the optional HF
-OCR backend, and diagnostic commands.
+The CLI provides OCR, error detection, local and cloud correction, furigana
+masking, and runtime diagnostics.
 
 ### Requirements
 
-Start by cloning the repository and entering the project directory:
+Clone the repository:
 
 ```bash
 git clone https://github.com/oukeidos/istots.git
 cd istots
 ```
 
-You then need Python 3.11 or newer and `uv`. For the primary OCR path, you
-also need a working `llama-server` binary on the host system. The source-based
-CLI does not install `llama-server` for you. It looks for the binary from
-`--llama-server-path`, `ISTOTS_LLAMA_SERVER_PATH`, `PATH`, and a fallback
-local path in that order. For `llama-server` installation, follow the official
-`llama.cpp` documentation:
-
-- <https://github.com/ggml-org/llama.cpp>
-- <https://github.com/ggml-org/llama.cpp/wiki>
+Install Python 3.11 or newer, `uv`, and a working `llama-server` binary.
+The CLI finds the binary through `--llama-server-path`,
+`ISTOTS_LLAMA_SERVER_PATH`, `PATH`, or a local fallback path, in that order.
+For runtime installation, see the [llama.cpp documentation](https://github.com/ggml-org/llama.cpp).
 
 ### Install Python Dependencies
-
-With the repository checked out, install the Python dependencies:
 
 ```bash
 uv sync
@@ -53,63 +31,46 @@ uv sync
 
 ### Prepare the Default Runtime
 
-Then prepare the default local runtime assets:
-
 ```bash
 uv run istots setup
 ```
 
-This prepares the default local runtime assets after `uv sync` has installed
-the core Python dependencies. The default setup command downloads the retained
-PaddleOCR-VL GGUF model, the base mmproj, and the derived `min_pixels=32768`
-mmproj used by the fast OCR branch. For the built-in bundles that `setup`
-provisions, `istots setup` pins explicit upstream revisions and verifies the
-downloaded artifacts against repository-maintained SHA-256 hashes.
+Setup downloads the default GGUF model and vision projector (`mmproj`), then
+creates a separate projector for fast OCR. Default bundles use pinned
+revisions and verified file hashes.
 
-### Optional HF Fallback
+### Optional Setup
 
-If you want to run actual OCR inference through `--engine hf`, install the HF
-runtime dependencies as well:
+Skip this section for basic OCR. Configure only the additional features you
+want to use.
+
+#### HF Fallback
+
+Install and prepare the Hugging Face OCR backend:
 
 ```bash
 uv sync --extra hf
-```
-
-Then provision the retained local HF fallback bundle explicitly:
-
-```bash
 uv run istots setup --with-hf-fallback
 ```
 
-The HF route does not depend on `llama.cpp` or `llama-server` for OCR
-execution. It is useful as a fallback when you want a pure HF runtime, but it
-is usually much slower than the primary `llama-server` path. It also does not
-support the full feature surface: detector and correction features remain tied
-to the `llama-server` route.
+Use `--engine hf` to run OCR without `llama-server`. Error detection and
+correction require the `llama-server` backend.
 
-### Optional Local Qwen Corrector
-
-If you want `istots` to provision the default local Qwen corrector assets, run
-setup with:
+#### Local Qwen Corrector
 
 ```bash
 uv run istots setup --with-qwen-corrector
 ```
 
-The current default local Qwen corrector assets are
-`unsloth/Qwen3.5-35B-A3B-GGUF`, with
-`Qwen3.5-35B-A3B-UD-Q4_K_XL.gguf` as the model file and
-`mmproj-BF16.gguf` as the default mmproj file.
+Setup downloads the default Qwen3.5 model and matching vision projector.
+Local correction requires sufficient RAM or VRAM.
 
-If you override the HF fallback model id with `--with-hf-fallback --model-id`,
-the GGUF model id, or the default Qwen filenames, `istots` still allows that
-custom setup path, but revision pinning and artifact hash verification become
-user-managed for that bundle.
+Custom model IDs or filenames are supported, but their revisions and file
+hashes are managed by the user.
 
-### Optional Gemini Setup
+#### Gemini Cloud Corrector
 
-Gemini API key setup is handled separately through `istots auth gemini`. A
-typical first step for the cloud corrector is:
+Store a Gemini API key for cloud correction:
 
 ```bash
 uv run istots auth gemini set
@@ -117,100 +78,54 @@ uv run istots auth gemini set
 
 ### Basic Conversion
 
-The simplest conversion command is:
-
 ```bash
 uv run istots input.sup output.srt
 ```
 
-This runs the default PaddleOCR-VL `llama-server` path, reads subtitle images
-from `input.sup`, and writes a plain `SRT` file to `output.srt`. By default,
-the run does not enable detector manifests, correction, or furigana masking.
-
-If you want the fallback HF OCR route instead, run:
-
-```bash
-uv run istots input.sup output.srt --engine hf
-```
+This uses the default `llama-server` OCR backend. Detection, correction and
+furigana masking are optional. Add `--engine hf` to use the HF backend.
 
 ## Core Features
 
 ### OCR
 
-The main OCR trade-off in `istots` is speed versus dependency burden. The
-default path uses `llama-server` because it was much faster in testing, even
-though it requires the external `llama.cpp` runtime. `--engine hf` remains as
-a more self-contained fallback, but it is slower and does not support the full
-detector-and-corrector workflow.
-
-In the retained experiment notes, `llama-server` was about `2x` to `3x`
-faster than HF on GPU and about `4x` to `5x` faster than HF `float32` on CPU.
-The fast OCR mode lowers the image budget for wide rows with
-`min_pixels=32768`, while tall rows stay on the safer default path. In the
-reviewed slice, that hybrid rule was about `1.35x` faster than the all-default
-path while staying close to parity. These figures come from personal
-experiment notes, not from a broad benchmark.
+The default backend runs PaddleOCR-VL through `llama-server`; HF is available
+as an alternative. Fast mode reduces the image resolution budget for wide
+subtitle images while keeping tall images on the default path.
 
 ```bash
 uv run istots input.sup output.srt --ocr-mode fast
-uv run istots input.sup output.srt --engine hf --ocr-mode fast
 ```
+
+Fast mode also works with `--engine hf`.
 
 ### Automatic Error Correction
 
-The detector is simple: run OCR on the same subtitle row two or more times,
-find rows whose results differ in a meaningful way, and send only those rows
-to a stronger correction model. Under `llama-server`, repeated default reads
-or fast-mode reads can drift, and that drift often collapses into a small set
-of alternate readings rather than pure noise. That makes disagreement useful
-as a signal for selective correction.
+The detector compares OCR readings of the same subtitle image and selects
+rows whose output text differs. It compares default and fast reads for wide
+images, and repeats the default read for tall images. Disagreement is a
+candidate signal, not proof of an error; matching reads can still be wrong.
 
-In the retained reviewed slices, `22 / 100` rows drifted under repeated
-`temp=0.0` reads, but only `5 / 100` were meaningfully different. On a
-reviewed default correction set, the accepted output rate rose from `66.2%`
-baseline to `91.5%` with local Qwen3.5-35B-A3B and `100%` with Gemini 3.1 Pro
-Preview. These figures come from small reviewed slices, not from a broad
-benchmark.
-
-In normal use, you choose a corrector and let `istots` handle the detector
-stage. The local path uses a retained Qwen3.5 recipe through `llama-server`,
-and the cloud path uses Gemini:
+Choose a corrector to enable detection and selective correction:
 
 ```bash
 uv run istots input.sup output.srt --corrector qwen-local
-uv run istots auth gemini set
 uv run istots input.sup output.srt --corrector gemini
 ```
 
-The default detector is the narrower everyday setting. `--detector-mode wider`
-adds one more repeat-read surface and increased the reviewed row count from
-`71` to `87`, or about `1.23x`, in the retained notes. The optional
-dominant-family add-on is a kanji-specific recall-heavy extension; in the same
-notes it expanded the reviewed row count from `87` to `205`, or about `2.36x`,
-so it stays optional instead of default.
+Local correction uses Qwen3.5 through `llama-server`; cloud correction uses
+Gemini. Corrections are merged around detected differences to limit edits.
 
-```bash
-uv run istots input.sup output.srt \
-  --detector-mode wider \
-  --detector-family-addon
-```
-
-The local Qwen route uses a comparatively large model, so it may need enough
-VRAM or RAM.
+`--detector-mode wider` adds another default read. The optional
+`--detector-family-addon` extends candidates using recurring kanji-confusion
+patterns.
 
 ### Furigana Masking
 
-Japanese Blu-ray subtitles often contain small side annotations that are
-useful for a viewer but can become noise once the subtitle text is reused in
-other workflows such as translation, editing, or format conversion.
-`--furigana-mask` runs an image heuristic before OCR. It builds an ink mask,
-extracts connected components, infers the main text flow, groups components
-into line clusters, estimates the main-line thickness, and masks thinner
-nearby lines and attached small fragments when they look like furigana rather
-than main subtitle text. It is an image heuristic, not a linguistic parser, so
-the practical way to use it is comparative: run the same subtitle set with and
-without masking and keep the result that is more useful for your downstream
-text workflow.
+Furigana are small kana reading guides beside Japanese text.
+`--furigana-mask` identifies text components and line structure, then masks
+small nearby annotations before OCR. This image-based heuristic can also
+remove desired text, so compare outputs when masking affects the result.
 
 ```bash
 uv run istots input.sup output.srt --furigana-mask
@@ -218,16 +133,9 @@ uv run istots input.sup output.srt --furigana-mask
 
 ### Temporary OCR Image Files
 
-To reduce RAM use, the default local OCR path may write temporary OCR image
-files to the OS temporary directory during conversion. This is useful for
-memory efficiency, but it can be a privacy concern because subtitle image
-crops are briefly stored on disk. These files are subtitle image crops, not
-the full source video. On a normal run, `istots` removes them when the
-workflow finishes. If the process is killed or the system crashes, they can
-remain in the temporary directory.
-
-If your local policy does not allow temporary OCR image files on disk, disable
-that path and keep the OCR images in memory instead:
+Local OCR may store subtitle crops in temporary files to reduce RAM use.
+They are removed after normal completion but can remain after a crash.
+To keep images in memory instead:
 
 ```bash
 uv run istots input.sup output.srt --no-temp-ocr-image-files
@@ -235,63 +143,41 @@ uv run istots input.sup output.srt --no-temp-ocr-image-files
 
 ## Validation and Support Tools
 
-`doctor` is for targeted checks. Use it when you want to confirm that a local
-runtime, Gemini auth, or a real workflow path is ready before a longer run.
+`doctor` checks runtime, authentication and workflow readiness:
 
 ```bash
 uv run istots doctor runtime paddle
-uv run istots doctor runtime qwen
 uv run istots doctor auth gemini
-uv run istots doctor workflow default --input-sup /path/to/input.sup
-uv run istots doctor workflow corrector-gemini --input-sup /path/to/input.sup
+uv run istots doctor workflow default --input-sup input.sup
 ```
 
-`smoke` is a shorter real-workflow check. It runs the same retained product
-surface as `convert`, but writes into a temporary directory unless you choose
-an explicit output directory.
+`smoke` runs a short conversion check and accepts OCR and correction options:
 
 ```bash
-uv run istots smoke --input-sup /path/to/input.sup
-uv run istots smoke --input-sup /path/to/input.sup --ocr-mode fast
-uv run istots smoke --input-sup /path/to/input.sup --corrector qwen-local
+uv run istots smoke --input-sup input.sup
 ```
 
-By default, both `smoke` and `doctor workflow ...` clean up their temporary
-artifacts after a successful run and keep them only when a run fails.
+Smoke and workflow checks use temporary outputs unless configured otherwise.
+By default, they remove successful-run artifacts and retain failed-run artifacts.
 
-`auth gemini` manages Gemini credentials. The recommended default is keyring
-storage, because it keeps the key out of shell history and project files.
+`auth gemini` manages credentials. Keyring storage keeps the key out of shell
+history and project files:
 
 ```bash
 uv run istots auth gemini set
 uv run istots auth gemini status
 ```
 
-If you prefer an `.env` file, create one with the standard key name:
-
-```dotenv
-GEMINI_API_KEY=your_api_key_here
-```
-
-Then point `istots` at that file:
+Alternatively, set `GEMINI_API_KEY` in the environment or in an `.env` file.
+Register an `.env` file with:
 
 ```bash
 uv run istots auth gemini env-file set /path/to/.env
-uv run istots auth gemini status
-```
-
-You can also provide the key through the current shell environment:
-
-```bash
-export GEMINI_API_KEY=your_api_key_here
-uv run istots input.sup output.srt --corrector gemini
 ```
 
 ## Command Reference
 
-- The full command surface is available through built-in help.
-- Hidden compatibility aliases are intentionally omitted here.
-- Use these commands when you need the current detailed flags:
+Use built-in help for the full command and option list:
 
 ```bash
 uv run istots --help
@@ -303,70 +189,47 @@ uv run istots auth gemini --help
 uv run istots materialize-mmproj --help
 ```
 
-The shortlist below only calls out a few options that are easy to miss but
-useful in real work.
-
 ### `convert` and `smoke`
 
-- `--qwen-no-mmproj-offload`
-  Use this when the local Qwen corrector starts unreliably, crashes, or shows
-  hardware-specific instability. It may reduce performance, but it is a useful
-  stability switch when `--corrector qwen-local` does not start cleanly on
-  your machine.
-- `--srt-policy`
-  Use `safe` when you want conservative output that is easier to use with
-  common subtitle players and editors. Use `overlap` when you want to preserve
-  overlapping subtitle timing more faithfully and you know your downstream
-  tools can handle overlapping cues.
+- `--qwen-no-mmproj-offload`: disable GPU offloading of the Qwen vision
+  projector when it causes runtime instability. This may reduce performance.
+- `--srt-policy`: use `safe` for conservative subtitle output or `overlap` to
+  preserve overlapping cues when supported by your player or editor.
 
 ### `auth gemini`
 
-- `status`
-  Use this before a Gemini correction run when you want a quick confirmation
-  that usable credentials are available. It is a simple preflight check that
-  helps avoid starting a cloud run with a missing key.
-- `delete`
-  Use this when you want to remove a stored Gemini key from the local keyring,
-  rotate to a new key, or stop using the cloud corrector on the current
-  machine.
+- `status`: check whether usable credentials are available.
+- `delete`: remove the Gemini key stored in the local keyring.
 
 ## Model Storage (CLI)
 
-Models use the standard Hugging Face cache (`~/.cache/huggingface/hub` by
-default), respecting `HF_HUB_CACHE`, `HF_HOME`, and `XDG_CACHE_HOME`.
-Run `istots setup` to download models; conversion uses installed files offline.
-Default bundles retain pinned versions and SHA256 verification.
-`--force` re-downloads selected files without deleting other cached models.
+Models use the Hugging Face cache, configured through `HF_HUB_CACHE`,
+`HF_HOME` or `XDG_CACHE_HOME`. Setup downloads and verifies default bundles;
+conversion uses installed files offline. `--force` downloads selected files
+again without deleting other cached models. Explicit local model paths are
+also supported.
 
-Generated mmproj files remain in the app's derived cache, configurable through
-`ISTOTS_DERIVED_MMPROJ_DIR`. Original models are never modified.
-`--models-dir` and `ISTOTS_MODELS_DIR` have been removed; explicit local model
-paths remain supported.
+Generated projectors use a separate cache configured through
+`ISTOTS_DERIVED_MMPROJ_DIR`. Original model files are not modified.
 
 ## Environment Variables
 
-The most relevant environment variables are `ISTOTS_LLAMA_SERVER_PATH` for the
-`llama-server` binary, `HF_HUB_CACHE` (or `HF_HOME`) for the shared Hugging Face model cache,
-`ISTOTS_DERIVED_MMPROJ_DIR` for generated projectors,
-`ISTOTS_DIAGNOSTICS_ROOT` for runtime logs stored in its `state` subdirectory,
-`ISTOTS_SUPPORT_DIR` for the optional pinned `gguf` snapshot support cache,
-`ISTOTS_AUTH_CONFIG_PATH` for the local Gemini auth config file, and
-`GEMINI_API_KEY` for shell-based Gemini API key resolution.
+| Variable | Purpose |
+| --- | --- |
+| `ISTOTS_LLAMA_SERVER_PATH` | `llama-server` binary |
+| `HF_HUB_CACHE`, `HF_HOME` | Hugging Face model cache |
+| `ISTOTS_DERIVED_MMPROJ_DIR` | Generated projectors |
+| `ISTOTS_DIAGNOSTICS_ROOT` | Runtime logs under the `state` subdirectory |
+| `ISTOTS_SUPPORT_DIR` | Pinned `gguf` support files |
+| `ISTOTS_AUTH_CONFIG_PATH` | Local Gemini authentication configuration |
+| `GEMINI_API_KEY` | Gemini API key |
 
 ## Language Support
 
-Language support should be read by role. PaddleOCR-VL is the primary OCR
-engine and does the first subtitle read. Qwen3.5 and Gemini are optional
-correction models used only on detector-selected rows.
+PaddleOCR-VL provides multilingual OCR. Qwen3.5 and Gemini provide optional
+correction for detector-selected rows. Language coverage depends on the model
+used for each stage; see the official references:
 
-PaddleOCR documents PaddleOCR-VL as supporting 109 languages. The local
-Qwen3.5 corrector belongs to a model family that Qwen describes as supporting
-201 languages and dialects. Gemini is documented by Google as working with 38
-languages. In `istots`, those broader Qwen and Gemini language claims matter
-as correction coverage, not as a replacement for the main OCR engine.
-
-Official references:
-
-- PaddleOCR-VL language list: <https://www.paddleocr.ai/main/en/version3.x/algorithm/PaddleOCR-VL/PaddleOCR-VL.html>
-- Qwen3.5 multilingual support: <https://qwen.ai/blog?id=qwen3.5>
-- Gemini model language support: <https://ai.google.dev/gemini-api/docs/models>
+- [PaddleOCR-VL language support](https://www.paddleocr.ai/main/en/version3.x/algorithm/PaddleOCR-VL/PaddleOCR-VL.html)
+- [Qwen3.5 multilingual support](https://qwen.ai/blog?id=qwen3.5)
+- [Gemini model language support](https://ai.google.dev/gemini-api/docs/models)

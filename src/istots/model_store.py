@@ -8,10 +8,10 @@ from typing import Callable
 from istots.derived_assets import resolve_derived_mmproj_output_path
 from istots.runtime_diagnostics import append_runtime_diagnostic_event
 
-DEFAULT_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.5"
-DEFAULT_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.5-GGUF"
-DEFAULT_GGUF_FILENAME = "PaddleOCR-VL-1.5.gguf"
-DEFAULT_GGUF_MMPROJ_FILENAME = "PaddleOCR-VL-1.5-mmproj.gguf"
+DEFAULT_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.6"
+DEFAULT_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.6-GGUF"
+DEFAULT_GGUF_FILENAME = "PaddleOCR-VL-1.6-GGUF.gguf"
+DEFAULT_GGUF_MMPROJ_FILENAME = "PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
 DEFAULT_QWEN_CORRECTOR_MODEL_ID = "unsloth/Qwen3.5-35B-A3B-GGUF"
 DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME = "Qwen3.5-35B-A3B-UD-Q4_K_XL.gguf"
 DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME = "mmproj-BF16.gguf"
@@ -38,19 +38,19 @@ class PinnedSnapshotBundle:
 
 DEFAULT_HF_MODEL_BUNDLE = PinnedSnapshotBundle(
     repo_id=DEFAULT_MODEL_ID,
-    revision="6819afc8509ac9afa50e91b34627a7cf8f7900bb",
+    revision="c5630abae1d940eafe0697512a0325494b02ab42",
     file_hashes={
         ".gitattributes": "34448b82c17d60fec9b65b1f093c115ddbaadc04beb1b0140b6bfed2e012a930",
         "LICENSE": "b8c4d7deccd236af023af1c88c4d4e8f0fc2f41914e0fb23a3ec9678fb5a8456",
-        "README.md": "94bbd60d9ed606d4f1f4e056bc2e56f5cbc59cadbd65bb3764022da8eef6bbe7",
+        "README.md": "d6c5b77a660577f6e18021defccd835bdc93a8c6538f5a479d597f3e94288abf",
         "added_tokens.json": "f59f889088e0fe21c523e7cf121bb6dca3b0bb148cb7159fbb4572c74dfc5644",
         "chat_template.jinja": "2f27812dab7f333e471884e0c803d807f11953d5453140dfb1aaba234f872bc8",
         "config.json": "ce7f4565f8b1db78532ad5d1b9ebe55c2139d49bd4cb04778b580a08a598f171",
         "configuration_paddleocr_vl.py": "753dd93654c3a9c8c85a3eaee1e3092dd12591b0f2dce0305e1abfb7a41ff160",
         "generation_config.json": "a6701d78ab3b4d972307cdec3b69d4c13f46e0d5140514f50ab7d84259324b94",
-        "image_processing_paddleocr_vl.py": "06ca57dcf44b4f439c926e451d8dbb0969db49aaa678f01ff9eca64e29583995",
-        "inference.yml": "b70e21114423f553b433e977f16c1360092ac9f609e04bc5c10fed3a8a791a6e",
-        "model.safetensors": "d557c9d8997ae57ed3b1b33bdf347be878cc335687f32ca105341c16973f8958",
+        "image_processing_paddleocr_vl.py": "a4fa521b9cb16e207f94b7f2d16427771776dfc634420d319fc4916ee58049ec",
+        "inference.yml": "1587aece2d6442366efce34161d5f7d5f67f09ebfbf043168e5fade892c2780e",
+        "model.safetensors": "85a479d506a11e724e7285d395c551be69f41dbc16b6342d3cacfb189aed71db",
         "modeling_paddleocr_vl.py": "c5013dff57ca8b87dc1de64d0fd839a44313de09d230a4fb2d08289d2cad5111",
         "preprocessor_config.json": "111872ab1e8bb7fd040ac5087bfced7ab8f011f02139b088cba294964c3b1d0e",
         "processing_paddleocr_vl.py": "e29cb1e5f275f2bd3ce051bd5c9983a33894e693b2823a0e13d4c07c8c4f9e13",
@@ -63,10 +63,10 @@ DEFAULT_HF_MODEL_BUNDLE = PinnedSnapshotBundle(
 )
 DEFAULT_GGUF_RUNTIME_BUNDLE = PinnedSnapshotBundle(
     repo_id=DEFAULT_GGUF_MODEL_ID,
-    revision="c8806b09a259ad6aaa7f401ed73dad2ff8df2c51",
+    revision="511b09642bb324401f15f97cc23bc67e8f0a291d",
     file_hashes={
-        DEFAULT_GGUF_FILENAME: "299051d54faa065abc505cc39b8383ea338fd3020c775ea3e0ba514a7022328c",
-        DEFAULT_GGUF_MMPROJ_FILENAME: "e7f1a72400fba517046f90d964e2fa0f4dac7781ee3b1bc5d2022f5f8cecbd87",
+        DEFAULT_GGUF_MMPROJ_FILENAME: "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a",
+        DEFAULT_GGUF_FILENAME: "f3ae46ec885050acf4b3d31944431e1fd90d50664fb09126af4a3c050ba14ee8",
     },
 )
 DEFAULT_QWEN_CORRECTOR_BUNDLE = PinnedSnapshotBundle(

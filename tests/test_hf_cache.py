@@ -73,6 +73,27 @@ def test_missing_cache_has_setup_guidance(monkeypatch, tmp_path):
             model_store.resolve_local_model_path(repo)
 
 
+@pytest.mark.parametrize("kind", ["hf", "gguf"])
+def test_previous_version_cache_does_not_satisfy_current_default(monkeypatch, tmp_path, kind):
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path / "hub"))
+    bundle = (model_store.DEFAULT_HF_MODEL_BUNDLE if kind == "hf"
+              else model_store.DEFAULT_GGUF_RUNTIME_BUNDLE)
+    old_repo = "PaddlePaddle/PaddleOCR-VL-1.5" + ("-GGUF" if kind == "gguf" else "")
+    old_snapshot = (tmp_path / "hub" / ("models--" + old_repo.replace("/", "--"))
+                    / "snapshots" / bundle.revision)
+    old_snapshot.mkdir(parents=True)
+    # Even complete files at the requested revision in a different model repo
+    # must not make that repository a fallback for the current default.
+    for name in bundle.file_hashes:
+        (old_snapshot / name).write_bytes(b"previous model")
+    monkeypatch.setattr(huggingface_hub.HfApi, "repo_info",
+                        lambda *a, **kw: pytest.fail("Offline lookup accessed the network"))
+    with pytest.raises(RuntimeError, match="istots setup"):
+        model_store.resolve_local_model_path(bundle.repo_id)
+    assert all((old_snapshot / name).read_bytes() == b"previous model"
+               for name in bundle.file_hashes)
+
+
 @pytest.mark.parametrize("force", [False, True])
 def test_download_uses_hub_cache_without_deleting_other_files(
     cached_bundle, monkeypatch, force

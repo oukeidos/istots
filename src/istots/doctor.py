@@ -27,6 +27,7 @@ from istots.llama_runtime import (
     run_llama_server_launch_spec_doctor,
 )
 from istots.model_store import (
+    DEFAULT_MODEL_ID,
     DEFAULT_GGUF_RUNTIME_BUNDLE,
     DEFAULT_QWEN_CORRECTOR_BUNDLE,
     default_hf_cache_dir,
@@ -400,7 +401,7 @@ def _run_workflow_smoke_check(
             detector_output=detector_output,
             detector_mode=detector_mode,
             corrector_config=corrector_config,
-            model_id="PaddlePaddle/PaddleOCR-VL-1.5",
+            model_id=DEFAULT_MODEL_ID,
             local_files_only=True,
             runtime_binary_path=explicit_binary_path,
             runtime_host=host,

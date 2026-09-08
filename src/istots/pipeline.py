@@ -37,6 +37,7 @@ from istots.detector import HybridDetectorRecord, write_hybrid_detector_records
 from istots.device import resolve_hf_device
 from istots.furigana_mask import build_furigana_masks
 from istots.llama_runtime import DEFAULT_ROLE_PORTS, LlamaServerRole
+from istots.model_store import DEFAULT_MODEL_ID
 from istots.ocr import (
     LOCAL_PADDLE_CTX_SIZE,
     OCRBackendConfig,
@@ -776,7 +777,7 @@ def convert_sup_to_srt(
     detector_output: Path | None = None,
     detector_mode: str = "default",
     corrector_config: CorrectorConfig | None = None,
-    model_id: str = "PaddlePaddle/PaddleOCR-VL-1.5",
+    model_id: str = DEFAULT_MODEL_ID,
     max_items: int | None = None,
     max_new_tokens: int = 256,
     local_files_only: bool = True,

@@ -2,6 +2,7 @@
 
 ## [0.5.0] - 2026-09-08
 
+- Updates the default OCR model to PaddleOCR-VL 1.6 with pinned assets; rerun `istots setup` (add `--with-hf-fallback` when used) to install them.
 - Retires the experimental desktop GUI, Windows installer, and automatic Windows runtime installation. The CLI remains supported; install llama-server separately.
 - Stores CLI models in the shared Hugging Face cache while keeping generated projectors separate.
 

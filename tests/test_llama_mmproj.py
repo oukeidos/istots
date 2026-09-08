@@ -10,9 +10,9 @@ from istots import llama_mmproj
 
 
 def test_default_materialized_mmproj_path() -> None:
-    path = Path("/tmp/PaddleOCR-VL-1.5-mmproj.gguf")
+    path = Path("/tmp/PaddleOCR-VL-1.6-GGUF-mmproj.gguf")
     assert llama_mmproj.default_materialized_mmproj_path(path, 32768) == Path(
-        "/tmp/PaddleOCR-VL-1.5-mmproj.minpix32768.gguf"
+        "/tmp/PaddleOCR-VL-1.6-GGUF-mmproj.minpix32768.gguf"
     )
 
 

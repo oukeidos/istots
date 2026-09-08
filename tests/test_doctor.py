@@ -61,7 +61,7 @@ def test_run_llama_server_doctor_normalizes_string_profile_on_missing_binary(mon
 
 
 def test_build_llama_server_launch_spec_normalizes_string_profile(monkeypatch, tmp_path: Path) -> None:
-    gguf_dir = tmp_path / "PaddlePaddle__PaddleOCR-VL-1.5-GGUF"
+    gguf_dir = tmp_path / "PaddlePaddle__PaddleOCR-VL-1.6-GGUF"
     monkeypatch.setattr(llama_runtime, "resolve_local_model_path", lambda model_id, models_dir=None: gguf_dir)
 
     spec = llama_runtime.build_llama_server_launch_spec(
