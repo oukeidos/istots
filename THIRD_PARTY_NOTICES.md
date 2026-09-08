@@ -6,7 +6,7 @@ model artifacts, host runtimes, and remote services that may be used with the
 current `istots` product surface.
 
 The exact third-party set varies by operating system, Python version,
-architecture, and whether the optional `hf` and `gui` extras are installed.
+architecture, and whether the optional `hf` extra is installed.
 
 ## Notice Basis
 
@@ -14,7 +14,7 @@ This notice reflects the current repository state based on:
 
 - `pyproject.toml`
 - `uv.lock`
-- the `istots` source tree at version `0.4.5`
+- the `istots` source tree after desktop GUI retirement
 
 ## First-Party Software
 
@@ -38,22 +38,6 @@ This notice reflects the current repository state based on:
 | --- | --- | --- | --- |
 | `torch` | `2.10.0` | `BSD-3-Clause` | Provides the optional Hugging Face OCR runtime. |
 | `transformers` | `5.1.0` | `Apache 2.0` | Loads the optional Hugging Face OCR model and processor. |
-
-### Optional `gui` Extra
-
-| Package | Locked Version | License | Purpose |
-| --- | --- | --- | --- |
-| `PySide6` | `6.11.0` | `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only` | Provides the optional desktop GUI distributed from the Python package surface. |
-
-The current `gui` lock also resolves the following Qt for Python companion
-packages:
-
-- `PySide6-Addons 6.11.0`
-- `PySide6-Essentials 6.11.0`
-- `shiboken6 6.11.0`
-
-These companion packages use the same Qt for Python license expression as
-`PySide6`.
 
 ## Locked Supporting Packages
 
@@ -144,8 +128,6 @@ application dependencies:
 
 | Package | Locked Version | License |
 | --- | --- | --- |
-| `PyInstaller` | `6.19.0` | `GPL-2.0` with the PyInstaller bootloader exception, plus `Apache-2.0` for certain files |
-| `pyinstaller-hooks-contrib` | `2026.4` | `GPL-2.0-or-later` and `Apache-2.0`, depending on the included hook files |
 | `pytest` | `9.0.2` | MIT |
 | `ruff` | `0.15.1` | MIT |
 | `iniconfig` | `2.3.0` | MIT |
@@ -157,21 +139,17 @@ application dependencies:
 
 | Component | Source | License / Terms | Notes |
 | --- | --- | --- | --- |
-| Inno Setup compiler (`ISCC.exe`) | Local Windows build host tool obtained from the `jrsoftware/issrc` project or JRSoftware downloads | The Inno Setup license applies. JRSoftware also publishes separate commercial-license and purchasing terms for organizations that use the compiler in commercial contexts. | Used only to compile the optional Windows installer. The compiler itself is not bundled into the shipped app or installer payload. |
-| `llama-server` runtime binary | User-provided binary or GUI-managed install obtained from the `llama.cpp` project | The license and notices for the exact upstream `llama.cpp` build you ship, install, or download apply | Required for the primary OCR path, the fast OCR path, and the local Qwen corrector path. This repository does not vendor the binary. The Windows GUI can install a managed copy from official upstream releases. |
-| GitHub Releases API (`ggml-org/llama.cpp`) | Remote GitHub service | GitHub service terms apply | Used by the Windows GUI managed-runtime setup flow to resolve the latest official Windows runtime release metadata. |
+| `llama-server` runtime binary | User-provided binary obtained from the `llama.cpp` project | The license and notices for the exact upstream `llama.cpp` build you ship, install, or download apply | Required for the primary OCR path, the fast OCR path, and the local Qwen corrector path. This repository does not vendor the binary. Install it separately on the host. |
 | Google Generative Language API (`Gemini`) | Remote Google service | Google API and model terms apply | Used only when the Gemini corrector path is enabled. No Gemini SDK or model weights are redistributed by this repository. |
 
 ## Downloaded Runtime, Model, and Artifact Sources
 
-`istots` does not vendor the following runtime files, installers, model files,
+`istots` does not vendor the following model files
 or derived artifacts in the repository. They are downloaded or materialized
 locally when the relevant setup flows are used.
 
 | Artifact | Source | License / Terms | Notes |
 | --- | --- | --- | --- |
-| Official Windows `llama.cpp` runtime archives | <https://github.com/ggml-org/llama.cpp/releases> | Review the exact upstream release terms and notices for the downloaded build | Used only by the optional Windows GUI managed-runtime setup flow. Installed locally as a managed runtime, not vendored in this repository. |
-| Microsoft Visual C++ Redistributable (x64) installer | <https://aka.ms/vs/17/release/vc_redist.x64.exe> | Microsoft license terms for the downloaded installer apply | Downloaded only when the optional Windows GUI managed-runtime setup flow is allowed to install missing Windows prerequisites. |
 | HF fallback OCR model | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.5> | `apache-2.0` according to the upstream model card | Used only by the optional `--engine hf` path. |
 | Primary OCR GGUF model and base mmproj | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.5-GGUF> | Review the upstream repository and model-card terms at the time of download | Used by the retained primary local OCR path. |
 | Derived fast OCR mmproj | Locally materialized from the official Paddle GGUF base mmproj | Inherits the applicable terms of the upstream source artifact | Created locally by `istots`; not downloaded as a separate upstream file. |
@@ -180,31 +158,8 @@ locally when the relevant setup flows are used.
 
 ## Redistribution Guidance
 
-- If you distribute `istots` with the optional desktop GUI enabled, include the
-  applicable notices for `PySide6`, `PySide6-Addons`, `PySide6-Essentials`, and
-  `shiboken6`, and comply with the Qt for Python license terms you rely on.
-- If you distribute `istots` with the optional `hf` extra or with CUDA-enabled
-  PyTorch wheels, include the applicable notices for `torch`,
-  `transformers`, and any CUDA or NVIDIA runtime packages actually bundled.
-- If you distribute packaged Windows GUI bundles generated by `PyInstaller`,
-  review the current PyInstaller and `pyinstaller-hooks-contrib` license terms
-  used in your build workflow, together with the obligations of the bundled
-  dependencies that the frozen app actually ships.
-- If you distribute Windows installers built with Inno Setup, review and comply
-  with the current Inno Setup license and any applicable compiler-use terms for
-  your distribution context.
-- If you distribute a package, installer, or image that bundles a
-  `llama-server` binary or a GUI-managed Windows runtime archive, you must
-  separately include the license and notice material for the exact `llama.cpp`
-  build that you ship.
-- If you mirror or redistribute downloaded model weights, GGUF artifacts,
-  Windows runtime archives, or Microsoft prerequisite installers, review and
-  comply with the current upstream repository, model-card, and installer terms
-  for those assets.
-- Some wheels, including `numpy`, `Pillow`, `torch`, and Qt for Python wheels,
-  may contain additional upstream license files or notice material. Preserve
-  those bundled notices when redistributing binary environments built from
-  those wheels.
-- Refresh this notice whenever `pyproject.toml`, `uv.lock`, the optional extras,
-  bundled runtimes, or model sources change in a way that affects third-party
-  obligations.
+- Preserve upstream license and notice files for the Python dependencies and model artifacts you redistribute.
+- Include notices for optional HF, CUDA, and NVIDIA packages when they are bundled.
+- A separately bundled llama-server binary requires notices for that exact upstream build.
+- Historical GUI releases retain their own notices; this document describes the current CLI source.
+- Refresh this notice when dependencies, model sources, or bundled runtimes change.

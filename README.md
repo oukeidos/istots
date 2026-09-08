@@ -15,171 +15,14 @@ subtitles, it can also remove furigana before OCR. Furigana are small kana
 reading guides printed next to kanji, and they often become noise in OCR
 output.
 
-## Windows App (Experimental)
-
-![IStoTS Windows app screenshot](docs/images/screenshot.png)
-
-If you want the simplest path on Windows, use the packaged desktop app from
-the [GitHub Releases](https://github.com/oukeidos/istots/releases) page. This
-Windows app path is still experimental.
-
-The reason is not the GUI layout or the conversion workflow by themselves. The
-problem is Windows app reputation and execution control screening on the two
-binaries this path depends on: the packaged `istots` app and the separately
-downloaded `llama.cpp` runtime.
-`Microsoft Defender SmartScreen` can warn on a newly downloaded installer or
-app with low file reputation, and `Smart App Control` on some Windows 11
-systems can block a downloaded `llama.cpp` runtime from starting at all. That
-means the GUI can still fail during `Set Up` even when the app logic is doing
-what it was designed to do.
-
-The current fix is practical rather than fundamental. IStoTS now uses an
-approved allowlist of Windows `llama.cpp` builds instead of blindly taking the
-latest upstream release, limits repeated startup probes, remembers past failed
-candidates on the same machine, and shows the exact fallback attempts when
-`Set Up` fails. This improves the odds, but it does not guarantee success on
-every Windows host. If you need the most predictable path, use the CLI from
-source.
-
-### Download and Install
-
-Download the latest Windows `x64` release and run the installer. The installer
-adds the app itself, but it does not include the OCR runtime or model files.
-Those are prepared later from inside the app.
-
-When you run a fresh downloaded installer, Windows may show a `Microsoft
-Defender SmartScreen` warning such as `Windows protected your PC`. This is a
-reputation-based warning that can appear for new or less commonly downloaded
-installers. It does not by itself mean that the installer is malicious. If you
-downloaded the file from the official GitHub Releases page and the filename is
-the one you expected, open `More info` and then choose `Run anyway` to
-continue.
-
-### Run Set Up
-
-Start `IStoTS` and click `Set Up`.
-
-On the first run, the app prepares the local OCR environment. It downloads the
-official Windows `llama.cpp` runtime used by the app, the PaddleOCR-VL GGUF
-model, the base mmproj file, and the derived fast mmproj file. These files are
-kept under `%LOCALAPPDATA%\istots\managed\`.
-
-To reduce failures from Windows blocking a just-downloaded runtime, `Set Up`
-does not simply trust the latest upstream `llama.cpp` Windows release anymore.
-It now tries a small approved fallback list for the selected runtime target
-(`auto`, `x64/cpu`, `x64/vulkan`, or `x64/cuda12`). If one approved candidate
-is blocked or unusable, the app moves to the next approved candidate within a
-limited retry budget.
-
-During this step, some behavior is expected:
-
-- Windows may ask to install Microsoft Visual C++ Redistributable. Allow it if
-  prompted. The official Windows `llama.cpp` builds need it.
-- Model and runtime downloads can take a while. On a slower connection, `Set
-  Up` may take several minutes.
-- Near the end, the app validates the runtime by starting `llama-server` and
-  checking that it responds. This can look quiet for a short time even when it
-  is working normally.
-- If `Set Up` fails after exhausting the approved runtime fallbacks, the dialog
-  now shows a short summary plus expandable full details for each approved
-  candidate that was tried.
-
-### Run Test
-
-After `Set Up` finishes, click `Test`.
-
-This is recommended on the first install so you know the local runtime is
-ready. After that, you usually only need to run it again if you changed the
-setup or want to diagnose a problem.
-
-### Convert a File
-
-After the app is ready:
-
-1. Choose an input `.sup` file.
-2. Choose an output `.srt` path.
-3. Enable `Mask Furigana` if you want it for Japanese subtitles.
-4. Click `Run`.
-
-The Windows app is meant for easy setup and quick single-file conversion, but
-it remains experimental. If you want the full feature set, or the most
-predictable runtime path, use the CLI from source.
-
-### Known Issues / Troubleshooting
-
-#### `Set Up` fails while preparing `llama.cpp`
-
-This usually means Windows blocked, quarantined, or otherwise refused to start
-the downloaded managed `llama.cpp` runtime during validation. That is the main
-reason the Windows GUI is still marked experimental.
-
-When the approved fallback list is exhausted, `Set Up` shows a failure dialog
-with:
-
-- a short summary of the approved candidates that were tried
-- expandable full details for each candidate
-
-That dialog is meant to be shared, not hidden. It is now the most useful clue
-when you need to decide what to try next or when you need to report a failure.
-
-The most practical options are:
-
-1. Click `Set Up` again. A retry is still meaningful because IStoTS records
-   previous approved candidate attempts and will prefer candidates that have
-   not been tried yet, or have been tried fewer times, on that machine.
-2. If the failure summary keeps showing the same runtime family failing first,
-   switch the setup target from `Auto` to another available target
-   (`x64/cpu`, `x64/vulkan`, or `x64/cuda12`) and run `Set Up` again.
-3. If Windows Security shows that the runtime was blocked or quarantined, open
-   `Windows Security` > `Protection history`, review the event, and only if
-   you trust the file and source allow it, then run `Set Up` again. In blocked
-   or quarantined cases, Windows may require a new download after you allow
-   the file.
-4. When reporting the problem, include both the short summary and the full
-   details from the `Set Up` dialog. That information is now more useful than
-   a generic "`Set Up` failed" report.
-5. If retries keep failing, uninstall IStoTS, choose `Yes` when the
-   uninstaller asks whether to remove downloaded managed runtime and model
-   assets under `%LOCALAPPDATA%\istots\managed\`, then install the latest
-   release again and rerun `Set Up`.
-
-#### Windows blocks install, launch, or uninstall
-
-Windows can also stop the installer, the app, or the uninstaller before it
-runs. The most common Windows features involved are `Microsoft Defender
-SmartScreen`, `Smart App Control` on Windows 11, and `Microsoft Defender
-Antivirus`.
-
-If removal or launch is blocked, try the least invasive fixes first:
-
-1. Close IStoTS before trying to uninstall or relaunch it again.
-2. If Windows Security quarantined part of the app, check `Windows Security` >
-   `Protection history` and resolve that event before trying again.
-3. If `Controlled folder access` shows `App is blocked` while IStoTS is trying
-   to write files, allow the blocked app through `Windows Security` > `Virus &
-   threat protection` > `Ransomware protection` > `Allow an app through
-   Controlled folder access`.
-4. If uninstall is stuck, first go to `Settings` > `Apps` > `Installed apps`
-   and try the built-in uninstall path there. If Windows still shows an
-   uninstall error, Microsoft's documented fallback on Windows 10 is the
-   `Program Install and Uninstall` troubleshooter.
-5. On Windows 11, if `Smart App Control` is the feature doing the blocking,
-   Microsoft does not provide a per-app allow rule. In that case the built-in
-   workaround is to turn `Smart App Control` off, complete the install or
-   uninstall, and then turn it back on if it is still available on that
-   device.
-6. As a last resort, if you fully trust the release file and only need to
-   remove the app, prefer adding a narrow `Microsoft Defender Antivirus`
-   exclusion. If that still does not let removal finish, you can temporarily
-   turn off real-time protection, complete the uninstall, and turn protection
-   back on immediately. Microsoft documents exclusions as safer than turning
-   off the entire antivirus feature.
-
 ## CLI From Source
 
-If you want the full feature set, use the CLI from source. The CLI exposes the
-advanced workflow surface, including detector modes, local and cloud
-correction, the HF fallback OCR route, and the full diagnostic commands.
+IStoTS is maintained as a command-line tool. The experimental desktop GUI and
+Windows installer are retired and are no longer built or supported. Historical
+GUI releases do not establish compatibility with current models or runtimes.
+
+The CLI provides detector modes, local and cloud correction, the optional HF
+OCR backend, and diagnostic commands.
 
 ### Requirements
 
@@ -505,6 +348,7 @@ paths remain supported.
 The most relevant environment variables are `ISTOTS_LLAMA_SERVER_PATH` for the
 `llama-server` binary, `HF_HUB_CACHE` (or `HF_HOME`) for the shared Hugging Face model cache,
 `ISTOTS_DERIVED_MMPROJ_DIR` for generated projectors,
+`ISTOTS_DIAGNOSTICS_ROOT` for runtime logs stored in its `state` subdirectory,
 `ISTOTS_SUPPORT_DIR` for the optional pinned `gguf` snapshot support cache,
 `ISTOTS_AUTH_CONFIG_PATH` for the local Gemini auth config file, and
 `GEMINI_API_KEY` for shell-based Gemini API key resolution.

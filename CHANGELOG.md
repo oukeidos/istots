@@ -2,6 +2,7 @@
 
 ## [0.5.0] - 2026-09-08
 
+- Retires the experimental desktop GUI, Windows installer, and automatic Windows runtime installation. The CLI remains supported; install llama-server separately.
 - Stores CLI models in the shared Hugging Face cache while keeping generated projectors separate.
 
 ## [0.4.7] - 2026-04-23

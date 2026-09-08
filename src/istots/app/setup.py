@@ -44,9 +44,6 @@ class SetupRequest:
     gguf_source_mode: str = "auto"
     min_pixels: int = 32768
     derived_mmproj_output_path: Path | None = None
-    bootstrap_managed_runtime: bool = False
-    runtime_variant: str = "auto"
-    install_prerequisites: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,47 +66,19 @@ def execute_setup_request(
 
     append_runtime_diagnostic_event(
         "setup_request_start",
-        bootstrap_managed_runtime=request.bootstrap_managed_runtime,
-        runtime_variant=request.runtime_variant,
-        install_prerequisites=request.install_prerequisites,
         with_hf_fallback=request.with_hf_fallback,
         with_qwen_corrector=request.with_qwen_corrector,
         force=request.force,
     )
     try:
         _raise_if_setup_cancelled(cancel_event, stage="startup")
-        if request.bootstrap_managed_runtime:
-            from istots.gui.bootstrap_windows import install_managed_llama_cpp_runtime
-
-            append_runtime_diagnostic_event(
-                "setup_runtime_bootstrap_start",
-                requested_variant=request.runtime_variant,
-                install_prerequisites=request.install_prerequisites,
-            )
-            install_managed_llama_cpp_runtime(
-                requested_variant=request.runtime_variant,
-                force=request.force,
-                install_prerequisites=request.install_prerequisites,
-                cancel_event=cancel_event,
-                progress_callback=lambda phase, headline, detail, fraction: _emit_progress(
-                    progress_callback,
-                    phase=phase,
-                    headline=headline,
-                    detail=detail,
-                    fraction=fraction,
-                ),
-            )
-            append_runtime_diagnostic_event(
-                "setup_runtime_bootstrap_complete",
-                requested_variant=request.runtime_variant,
-            )
         _raise_if_setup_cancelled(cancel_event, stage="model setup")
         _emit_progress(
             progress_callback,
             phase="model_setup",
             headline="Setup Assets",
             detail="Preparing model assets; downloads can stay quiet for a while",
-            fraction=0.80 if request.bootstrap_managed_runtime else 0.20,
+            fraction=0.20,
         )
         append_runtime_diagnostic_event(
             "setup_model_assets_start",

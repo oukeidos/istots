@@ -1,26 +1,20 @@
 from __future__ import annotations
 
-import atexit
-import faulthandler
 import json
 import os
 import sys
 import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any
 
-GUI_MANAGED_ROOT_ENV = "ISTOTS_GUI_MANAGED_ROOT"
+DIAGNOSTICS_ROOT_ENV = "ISTOTS_DIAGNOSTICS_ROOT"
 RUNTIME_DIAGNOSTICS_FILENAME = "runtime-diagnostics.jsonl"
-PYTHON_FAULTHANDLER_FILENAME = "python-faulthandler.log"
 _MAX_LOG_BYTES = 1024 * 1024
-
-_FAULTHANDLER_STREAM: TextIO | None = None
-_FAULTHANDLER_REGISTERED = False
 
 
 def diagnostics_state_dir() -> Path:
-    configured_root = os.environ.get(GUI_MANAGED_ROOT_ENV)
+    configured_root = os.environ.get(DIAGNOSTICS_ROOT_ENV)
     if configured_root:
         root = Path(configured_root).expanduser().resolve()
     elif os.name == "nt":
@@ -42,10 +36,6 @@ def diagnostics_log_path() -> Path:
     return diagnostics_state_dir() / RUNTIME_DIAGNOSTICS_FILENAME
 
 
-def faulthandler_log_path() -> Path:
-    return diagnostics_state_dir() / PYTHON_FAULTHANDLER_FILENAME
-
-
 def append_runtime_diagnostic_event(event: str, /, **fields: Any) -> Path | None:
     try:
         path = diagnostics_log_path()
@@ -64,50 +54,6 @@ def append_runtime_diagnostic_event(event: str, /, **fields: Any) -> Path | None
         return path
     except Exception:
         return None
-
-
-def install_faulthandler_trace() -> Path | None:
-    global _FAULTHANDLER_REGISTERED
-    try:
-        path = faulthandler_log_path()
-        if _FAULTHANDLER_STREAM is not None and not _FAULTHANDLER_STREAM.closed:
-            return path
-        _rotate_if_needed(path)
-        stream = path.open("a", encoding="utf-8")
-        faulthandler.enable(file=stream, all_threads=True)
-        _set_faulthandler_stream(stream)
-        if not _FAULTHANDLER_REGISTERED:
-            atexit.register(_close_faulthandler_stream)
-            _FAULTHANDLER_REGISTERED = True
-        append_runtime_diagnostic_event("python_faulthandler_enabled", log_path=path)
-        return path
-    except Exception:
-        return None
-
-
-def _set_faulthandler_stream(stream: TextIO) -> None:
-    global _FAULTHANDLER_STREAM
-    if _FAULTHANDLER_STREAM is not None and _FAULTHANDLER_STREAM is not stream:
-        try:
-            _FAULTHANDLER_STREAM.close()
-        except Exception:
-            pass
-    _FAULTHANDLER_STREAM = stream
-
-
-def _close_faulthandler_stream() -> None:
-    global _FAULTHANDLER_STREAM
-    if _FAULTHANDLER_STREAM is None:
-        return
-    try:
-        faulthandler.disable()
-    except Exception:
-        pass
-    try:
-        _FAULTHANDLER_STREAM.close()
-    except Exception:
-        pass
-    _FAULTHANDLER_STREAM = None
 
 
 def _rotate_if_needed(path: Path) -> None:

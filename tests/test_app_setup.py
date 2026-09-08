@@ -55,7 +55,7 @@ def test_execute_setup_request_returns_artifacts_and_custom_bundle_flags(monkeyp
     assert result.custom_qwen_bundle is True
 
 
-def test_execute_setup_request_bootstraps_managed_runtime_and_emits_progress(
+def test_execute_setup_request_prepares_models_and_emits_progress(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
@@ -69,13 +69,8 @@ def test_execute_setup_request_bootstraps_managed_runtime_and_emits_progress(
         qwen_corrector_model_path=None,
         qwen_corrector_mmproj_path=None,
     )
-    bootstrapped: list[dict[str, object]] = []
     setup_calls: list[dict[str, object]] = []
 
-    monkeypatch.setattr(
-        "istots.gui.bootstrap_windows.install_managed_llama_cpp_runtime",
-        lambda **kwargs: bootstrapped.append(kwargs),
-    )
     monkeypatch.setattr(
         "istots.app.setup.model_store.setup_default_runtime_assets",
         lambda **kwargs: setup_calls.append(kwargs) or artifacts,
@@ -85,17 +80,11 @@ def test_execute_setup_request_bootstraps_managed_runtime_and_emits_progress(
     result = execute_setup_request(
         SetupRequest(
             derived_mmproj_output_path=tmp_path / "derived" / "custom-mmproj.minpix32768.gguf",
-            bootstrap_managed_runtime=True,
-            runtime_variant="auto",
-            install_prerequisites=True,
         ),
         progress_callback=progress_events.append,
     )
 
     assert result.artifacts is artifacts
-    assert bootstrapped and bootstrapped[0]["requested_variant"] == "auto"
-    assert bootstrapped[0]["install_prerequisites"] is True
-    assert bootstrapped[0]["cancel_event"] is None
     assert setup_calls and setup_calls[0]["derived_mmproj_output_path"] == (
         tmp_path / "derived" / "custom-mmproj.minpix32768.gguf"
     )
