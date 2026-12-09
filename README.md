@@ -1,6 +1,6 @@
 # IStoTS: Image Subtitles to Text Subtitles
 
-`istots` converts Blu-ray `SUP` subtitles into `SRT` with PaddleOCR-VL 1.6.
+`istots` converts Blu-ray `SUP` subtitles into `SRT` with PaddleOCR-VL 1.8.
 It can select likely OCR errors for correction with local Qwen3.5 or cloud
 Gemini, and mask Japanese furigana before recognition.
 

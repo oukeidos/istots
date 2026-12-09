@@ -72,7 +72,7 @@ In the default setup, this includes:
 
 - Hugging Face model hosting for model download during setup
 - PyTorch and Transformers for inference
-- the configured OCR model, currently `PaddlePaddle/PaddleOCR-VL-1.6`
+- the configured OCR model, currently `PaddlePaddle/PaddleOCR-VL-1.8`
 
 Third-party licenses, terms, and restrictions apply to those components.
 The project license does not replace them.

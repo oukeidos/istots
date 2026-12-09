@@ -8,10 +8,10 @@ from typing import Callable
 from istots.derived_assets import resolve_derived_mmproj_output_path
 from istots.runtime_diagnostics import append_runtime_diagnostic_event
 
-DEFAULT_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.6"
-DEFAULT_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.6-GGUF"
-DEFAULT_GGUF_FILENAME = "PaddleOCR-VL-1.6-GGUF.gguf"
-DEFAULT_GGUF_MMPROJ_FILENAME = "PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
+DEFAULT_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.8"
+DEFAULT_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.8-GGUF"
+DEFAULT_GGUF_FILENAME = "PaddleOCR-VL-1.8-GGUF.gguf"
+DEFAULT_GGUF_MMPROJ_FILENAME = "PaddleOCR-VL-1.8-GGUF-mmproj.gguf"
 DEFAULT_QWEN_CORRECTOR_MODEL_ID = "unsloth/Qwen3.5-35B-A3B-GGUF"
 DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME = "Qwen3.5-35B-A3B-UD-Q4_K_XL.gguf"
 DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME = "mmproj-BF16.gguf"
@@ -38,35 +38,35 @@ class PinnedSnapshotBundle:
 
 DEFAULT_HF_MODEL_BUNDLE = PinnedSnapshotBundle(
     repo_id=DEFAULT_MODEL_ID,
-    revision="c5630abae1d940eafe0697512a0325494b02ab42",
+    revision="104b2c073daf3dd0fa96d2f1eca46c5002f0e6f5",
     file_hashes={
         ".gitattributes": "34448b82c17d60fec9b65b1f093c115ddbaadc04beb1b0140b6bfed2e012a930",
-        "LICENSE": "b8c4d7deccd236af023af1c88c4d4e8f0fc2f41914e0fb23a3ec9678fb5a8456",
-        "README.md": "d6c5b77a660577f6e18021defccd835bdc93a8c6538f5a479d597f3e94288abf",
-        "added_tokens.json": "f59f889088e0fe21c523e7cf121bb6dca3b0bb148cb7159fbb4572c74dfc5644",
+        "README.md": "fa140e6b92812e1d967c47efd97e2187c54332bd6eb861ebd7ed91aa198e2b88",
+        "added_tokens.json": "d6c4f5455c5a5f4fe27fc12fcb48e1823829ace3cf43c64fd9f08199e0c91a73",
+        "args.json": "9501eb9da38efe63b44bccc44b3ed963a8ab1037221488a02ca9bdbe230f2242",
         "chat_template.jinja": "2f27812dab7f333e471884e0c803d807f11953d5453140dfb1aaba234f872bc8",
-        "config.json": "ce7f4565f8b1db78532ad5d1b9ebe55c2139d49bd4cb04778b580a08a598f171",
+        "config.json": "7dc0128ff592e66934f0894d894fef61a960a9446995801ff98c895b77c0c7f3",
         "configuration_paddleocr_vl.py": "753dd93654c3a9c8c85a3eaee1e3092dd12591b0f2dce0305e1abfb7a41ff160",
-        "generation_config.json": "a6701d78ab3b4d972307cdec3b69d4c13f46e0d5140514f50ab7d84259324b94",
+        "generation_config.json": "f688e88f7f102d267e2d4b774b521f019f92ad279ad4b9cfbf7d1fd9f6abd28c",
         "image_processing_paddleocr_vl.py": "a4fa521b9cb16e207f94b7f2d16427771776dfc634420d319fc4916ee58049ec",
-        "inference.yml": "1587aece2d6442366efce34161d5f7d5f67f09ebfbf043168e5fade892c2780e",
-        "model.safetensors": "85a479d506a11e724e7285d395c551be69f41dbc16b6342d3cacfb189aed71db",
-        "modeling_paddleocr_vl.py": "c5013dff57ca8b87dc1de64d0fd839a44313de09d230a4fb2d08289d2cad5111",
+        "inference.yml": "3e94fc4aa69fefdab01d6b7c42dc6e36826650de362354583c7d24f3d56477f8",
+        "model.safetensors": "f81de9c1db9fa5efcc0e7b330ae139303293706c071bbaeea2b0e8cd21c66b61",
+        "modeling_paddleocr_vl.py": "4b2f0c894be95b48fa6dcf18745b8307efe1290725a258f65c6c8b503b69c060",
         "preprocessor_config.json": "111872ab1e8bb7fd040ac5087bfced7ab8f011f02139b088cba294964c3b1d0e",
         "processing_paddleocr_vl.py": "e29cb1e5f275f2bd3ce051bd5c9983a33894e693b2823a0e13d4c07c8c4f9e13",
         "processor_config.json": "1568858960a9760c54431dae693a6152e601ff55cdf6d2eab97a4a99958faea0",
-        "special_tokens_map.json": "d3a125c03103deb2acaf7730791bdbbf196f620e5a2213b664511ff9b4b25bab",
+        "special_tokens_map.json": "215bf3a1b155fafe3497f8790bedf280af92d29c2f0286c2f87a5c78baff8f7c",
         "tokenizer.json": "c8a215a59183d0d0781adc33bacd3ce6162716f7fd568fb30234a74d69803a7d",
         "tokenizer.model": "34ef7db83df785924fb83d7b887b6e822a031c56e15cff40aaf9b982988180df",
-        "tokenizer_config.json": "1f979337347cc0cb72a6282d8a23ed183539aa81a87a906f022aee2bab83c7c5",
+        "tokenizer_config.json": "60a639c9e6933f4b4f14fa53a57bc15eb3d14ea6909637577582c27975d37c23",
     },
 )
 DEFAULT_GGUF_RUNTIME_BUNDLE = PinnedSnapshotBundle(
     repo_id=DEFAULT_GGUF_MODEL_ID,
-    revision="511b09642bb324401f15f97cc23bc67e8f0a291d",
+    revision="160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2",
     file_hashes={
-        DEFAULT_GGUF_MMPROJ_FILENAME: "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a",
-        DEFAULT_GGUF_FILENAME: "f3ae46ec885050acf4b3d31944431e1fd90d50664fb09126af4a3c050ba14ee8",
+        DEFAULT_GGUF_MMPROJ_FILENAME: "7562bdda11508e21e988791409a01b2e65a7e7dd97d8ecd5baec475ec76ab567",
+        DEFAULT_GGUF_FILENAME: "01583c92c074f87c87b6b79f40097848fdc79c752eb312dd77dfed4af61414ac",
     },
 )
 DEFAULT_QWEN_CORRECTOR_BUNDLE = PinnedSnapshotBundle(

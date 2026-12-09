@@ -937,7 +937,7 @@ def test_convert_sup_to_srt_retries_backend_init_on_auto_gpu_failure(monkeypatch
     assert calls == [
         OCRBackendConfig(
             engine=OCREngine.HF,
-            model_id="PaddlePaddle/PaddleOCR-VL-1.6",
+            model_id="PaddlePaddle/PaddleOCR-VL-1.8",
             device="gpu",
             hf_dtype="auto",
             max_new_tokens=256,
@@ -955,7 +955,7 @@ def test_convert_sup_to_srt_retries_backend_init_on_auto_gpu_failure(monkeypatch
         ),
         OCRBackendConfig(
             engine=OCREngine.HF,
-            model_id="PaddlePaddle/PaddleOCR-VL-1.6",
+            model_id="PaddlePaddle/PaddleOCR-VL-1.8",
             device="cpu",
             hf_dtype="auto",
             max_new_tokens=256,

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1] - 2026-12-09
+
+- Updates the default OCR model to PaddleOCR-VL 1.8; rerun `istots setup` (add `--with-hf-fallback` if used).
+
 ## [0.5.0] - 2026-09-08
 
 - Updates the default OCR model to PaddleOCR-VL 1.6 with pinned assets; rerun `istots setup` (add `--with-hf-fallback` when used) to install them.

@@ -150,8 +150,8 @@ locally when the relevant setup flows are used.
 
 | Artifact | Source | License / Terms | Notes |
 | --- | --- | --- | --- |
-| HF fallback OCR model | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6> | `apache-2.0` according to the upstream model card | Used only by the optional `--engine hf` path. |
-| Primary OCR GGUF model and base mmproj | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF> | Review the upstream repository and model-card terms at the time of download | Used by the retained primary local OCR path. |
+| HF fallback OCR model | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8> | `apache-2.0` according to the upstream model card | Used only by the optional `--engine hf` path. |
+| Primary OCR GGUF model and base mmproj | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF> | Review the upstream repository and model-card terms at the time of download | Used by the retained primary local OCR path. |
 | Derived fast OCR mmproj | Locally materialized from the official Paddle GGUF base mmproj | Inherits the applicable terms of the upstream source artifact | Created locally by `istots`; not downloaded as a separate upstream file. |
 | Optional local Qwen corrector model and mmproj | <https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF> | Review the upstream repository and model-card terms at the time of download | Used only when the optional local Qwen corrector assets are installed. |
 | Optional pinned `gguf-py` snapshot fallback | <https://github.com/ggml-org/llama.cpp/tree/94ca829b6001019622c0f67fcd48e9ec6bd7dce8/gguf-py> | MIT | Used only as a fallback source when the installed `gguf` package is unavailable and the configured source mode allows downloading it. |

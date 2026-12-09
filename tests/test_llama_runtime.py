@@ -172,9 +172,9 @@ def test_build_llama_server_command_appends_context_and_reasoning_flags() -> Non
 
 
 def test_resolve_llama_server_role_assets_uses_derived_mmproj_for_fast_role(monkeypatch, tmp_path: Path) -> None:
-    gguf_dir = tmp_path / "PaddlePaddle__PaddleOCR-VL-1.6-GGUF"
+    gguf_dir = tmp_path / "PaddlePaddle__PaddleOCR-VL-1.8-GGUF"
     gguf_dir.mkdir()
-    (gguf_dir / "PaddleOCR-VL-1.6-GGUF-mmproj.gguf").write_bytes(b"projector")
+    (gguf_dir / "PaddleOCR-VL-1.8-GGUF-mmproj.gguf").write_bytes(b"projector")
     monkeypatch.setattr(llama_runtime, "resolve_local_model_path", lambda model_id, models_dir=None: gguf_dir)
 
     assets = llama_runtime.resolve_llama_server_role_assets(
@@ -182,9 +182,9 @@ def test_resolve_llama_server_role_assets_uses_derived_mmproj_for_fast_role(monk
         min_pixels=32768,
     )
 
-    assert assets.model_path == (gguf_dir / "PaddleOCR-VL-1.6-GGUF.gguf").resolve()
+    assert assets.model_path == (gguf_dir / "PaddleOCR-VL-1.8-GGUF.gguf").resolve()
     assert assets.mmproj_path == resolve_derived_mmproj_output_path(
-        base_mmproj=gguf_dir / "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+        base_mmproj=gguf_dir / "PaddleOCR-VL-1.8-GGUF-mmproj.gguf",
         min_pixels=32768,
     )
 
