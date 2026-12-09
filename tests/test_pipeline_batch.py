@@ -1250,10 +1250,8 @@ def test_convert_sup_to_srt_writes_hybrid_detector_manifest(monkeypatch, tmp_pat
             self.calls += 1
             if self.role == "ocr":
                 return [["CTRL"], ["BASE-WIDE"], ["BASE-TALL"]][self.calls - 1]
-            if self.role == "ocr-fast":
-                return [["CTRL"], ["ALT-WIDE"]][self.calls - 1]
-            if self.role == "detector":
-                return ["ALT-TALL"]
+            if self.role == "ocr-compare":
+                return [["ＣＴＲＬ  "], ["ALT-WIDE"], ["ALT-TALL"]][self.calls - 1]
             raise AssertionError(f"unexpected role {self.role}")
 
         def clear_device_cache(self) -> None:
@@ -1291,18 +1289,18 @@ def test_convert_sup_to_srt_writes_hybrid_detector_manifest(monkeypatch, tmp_pat
 
     assert result.processed_count == 3
     assert result.detector_record_count == 2
-    assert created_roles == ["ocr", "ocr-fast", "detector"]
-    assert closed_roles == ["ocr", "ocr-fast", "detector"]
+    assert created_roles == ["ocr", "ocr-compare"]
+    assert closed_roles == ["ocr", "ocr-compare"]
     assert max_live_count == 1
     assert [row["detector_branch"] for row in manifest] == [
-        "alternate_read_non_tall",
-        "repeat_drift_tall",
+        "cross_version_default",
+        "cross_version_default",
     ]
-    assert [row["option_role"] for row in manifest] == ["ocr-fast", "detector"]
+    assert [row["option_role"] for row in manifest] == ["ocr-compare", "ocr-compare"]
     assert [row["baseline_text"] for row in manifest] == ["BASE-WIDE", "BASE-TALL"]
     assert [row["option_text"] for row in manifest] == ["ALT-WIDE", "ALT-TALL"]
     assert [row["source_tags"] for row in manifest] == [["hybrid_detector"], ["hybrid_detector"]]
-    assert [row["alternate_source_kind"] for row in manifest] == ["min32768", "temp0_repeat"]
+    assert [row["alternate_source_kind"] for row in manifest] == ["default_1.6", "default_1.6"]
     assert [row["diff_label"] for row in manifest] == [
         "meaningful_difference",
         "meaningful_difference",
@@ -1391,16 +1389,13 @@ def test_convert_sup_to_srt_detector_family_addon_appends_agreement_rows(monkeyp
                     _generated_dialogue_text(family_alternate, 3),
                     _generated_dialogue_text(unrelated_speaker, 0),
                 ][self.calls - 1]]
-            if self.role == "ocr-fast":
+            if self.role == "ocr-compare":
                 return [[
                     _generated_dialogue_text(family_alternate, 0),
-                    _generated_dialogue_text(family_primary, 2),
-                    _generated_dialogue_text(unrelated_speaker, 0),
-                ][self.calls - 1]]
-            if self.role == "detector":
-                return [[
                     _generated_dialogue_text(family_alternate, 1),
+                    _generated_dialogue_text(family_primary, 2),
                     _generated_dialogue_text(family_alternate, 3),
+                    _generated_dialogue_text(unrelated_speaker, 0),
                 ][self.calls - 1]]
             raise AssertionError(f"unexpected role {self.role}")
 
@@ -1434,8 +1429,8 @@ def test_convert_sup_to_srt_detector_family_addon_appends_agreement_rows(monkeyp
 
     assert result.detector_record_count == 4
     assert [row["detector_branch"] for row in manifest] == [
-        "alternate_read_non_tall",
-        "repeat_drift_tall",
+        "cross_version_default",
+        "cross_version_default",
         "dominant_family_addon",
         "dominant_family_addon",
     ]
@@ -1516,7 +1511,7 @@ def test_convert_sup_to_srt_wider_detector_merges_p2_surface_rows(monkeypatch, t
             self.calls += 1
             if self.role == "ocr":
                 return [[baseline_0], [baseline_1], [baseline_2]][self.calls - 1]
-            if self.role == "ocr-fast":
+            if self.role == "ocr-compare":
                 return [[alt_s1_0], [baseline_1], [baseline_2]][self.calls - 1]
             if self.role == "detector" and self.detector_instance == 1:
                 return [[alt_p2_0], [baseline_1], [alt_p2_2]][self.calls - 1]
@@ -1559,15 +1554,15 @@ def test_convert_sup_to_srt_wider_detector_merges_p2_surface_rows(monkeypatch, t
     manifest = [json.loads(line) for line in detector_output.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     assert result.detector_record_count == 2
-    assert created_roles == ["ocr", "ocr-fast", "detector"]
+    assert created_roles == ["ocr", "ocr-compare", "detector"]
     assert [row["detector_branch"] for row in manifest] == [
-        "alternate_read_non_tall",
+        "cross_version_default",
         "p2_meaningful_temp0",
     ]
     assert manifest[0]["baseline_text"] == baseline_0
     assert manifest[0]["option_text"] == alt_s1_0
     assert manifest[0]["source_tags"] == ["hybrid_detector", "p2_meaningful_temp0"]
-    assert manifest[0]["alternate_source_kind"] == "min32768"
+    assert manifest[0]["alternate_source_kind"] == "default_1.6"
     assert manifest[1]["baseline_text"] == baseline_2
     assert manifest[1]["option_text"] == alt_p2_2
     assert manifest[1]["source_tags"] == ["p2_meaningful_temp0"]
@@ -1615,7 +1610,7 @@ def test_convert_sup_to_srt_detector_family_addon_can_attach_to_wider_surface(mo
                     _generated_dialogue_text(family_primary, 2),
                     _generated_dialogue_text(unrelated_speaker, 0),
                 ][self.calls - 1]]
-            if self.role == "ocr-fast":
+            if self.role == "ocr-compare":
                 return [[
                     _generated_dialogue_text(family_primary, 0),
                     _generated_dialogue_text(family_primary, 1),
@@ -1758,7 +1753,7 @@ def test_convert_sup_to_srt_wider_detector_reuses_exact_duplicate_images(monkeyp
             role_calls[key] = role_calls.get(key, 0) + 1
             if self.role == "ocr":
                 return [[baseline_dup], [baseline_2], [baseline_3]][self.calls - 1]
-            if self.role == "ocr-fast":
+            if self.role == "ocr-compare":
                 return [[baseline_dup], [baseline_2], [baseline_3]][self.calls - 1]
             if self.role == "detector" and self.detector_instance == 1:
                 return [[alt_dup], [baseline_2], [baseline_3]][self.calls - 1]
@@ -1801,8 +1796,8 @@ def test_convert_sup_to_srt_wider_detector_reuses_exact_duplicate_images(monkeyp
     manifest = [json.loads(line) for line in detector_output.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     assert result.detector_record_count == 2
-    assert created_roles == ["ocr", "ocr-fast", "detector"]
-    assert role_calls == {"ocr": 3, "ocr-fast": 3, "detector#1": 3}
+    assert created_roles == ["ocr", "ocr-compare", "detector"]
+    assert role_calls == {"ocr": 3, "ocr-compare": 3, "detector#1": 3}
     assert [row["detector_branch"] for row in manifest] == [
         "p2_meaningful_temp0",
         "p2_meaningful_temp0",
@@ -1894,7 +1889,7 @@ def test_convert_sup_to_srt_wider_detector_family_addon_reuses_exact_duplicate_i
                     _generated_dialogue_text(family_primary, 2),
                     _generated_dialogue_text(unrelated_speaker, 0),
                 ][self.calls - 1]]
-            if self.role == "ocr-fast":
+            if self.role == "ocr-compare":
                 return [[
                     _generated_dialogue_text(family_primary, 0),
                     _generated_dialogue_text(family_primary, 2),
@@ -1946,8 +1941,8 @@ def test_convert_sup_to_srt_wider_detector_family_addon_reuses_exact_duplicate_i
     manifest = [json.loads(line) for line in detector_output.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     assert result.detector_record_count == 3
-    assert created_roles == ["ocr", "ocr-fast", "detector"]
-    assert role_calls == {"ocr": 3, "ocr-fast": 3, "detector#1": 3}
+    assert created_roles == ["ocr", "ocr-compare", "detector"]
+    assert role_calls == {"ocr": 3, "ocr-compare": 3, "detector#1": 3}
     assert [row["detector_branch"] for row in manifest] == [
         "p2_meaningful_temp0",
         "p2_meaningful_temp0",
@@ -1982,7 +1977,7 @@ def test_select_dominant_kanji_family_ignores_non_kanji_pairs() -> None:
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text="かなが",
             option_text="かなか",
             diff_label="meaningful_difference",
@@ -2033,7 +2028,7 @@ def test_select_dominant_kanji_family_prefers_purer_row_level_candidate() -> Non
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=family_primary,
             option_text=family_alternate,
             diff_label="meaningful_difference",
@@ -2049,7 +2044,7 @@ def test_select_dominant_kanji_family_prefers_purer_row_level_candidate() -> Non
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=family_primary,
             option_text=family_alternate,
             diff_label="meaningful_difference",
@@ -2065,7 +2060,7 @@ def test_select_dominant_kanji_family_prefers_purer_row_level_candidate() -> Non
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=secondary_primary,
             option_text=secondary_alternate,
             diff_label="meaningful_difference",
@@ -2081,7 +2076,7 @@ def test_select_dominant_kanji_family_prefers_purer_row_level_candidate() -> Non
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=f"{family_primary}/{secondary_primary}",
             option_text=f"{family_alternate}/{secondary_alternate}",
             diff_label="meaningful_difference",
@@ -2097,7 +2092,7 @@ def test_select_dominant_kanji_family_prefers_purer_row_level_candidate() -> Non
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=f"{secondary_primary}/{tertiary_primary}",
             option_text=f"{secondary_alternate}/{tertiary_alternate}",
             diff_label="meaningful_difference",
@@ -2148,7 +2143,7 @@ def test_select_dominant_kanji_family_rejects_overly_broad_family() -> None:
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=family_primary,
             option_text=family_alternate,
             diff_label="meaningful_difference",
@@ -2164,7 +2159,7 @@ def test_select_dominant_kanji_family_rejects_overly_broad_family() -> None:
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=family_primary,
             option_text=family_alternate,
             diff_label="meaningful_difference",
@@ -2180,7 +2175,7 @@ def test_select_dominant_kanji_family_rejects_overly_broad_family() -> None:
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=secondary_primary,
             option_text=secondary_alternate,
             diff_label="meaningful_difference",
@@ -2196,7 +2191,7 @@ def test_select_dominant_kanji_family_rejects_overly_broad_family() -> None:
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text=secondary_primary,
             option_text=secondary_alternate,
             diff_label="meaningful_difference",
@@ -2274,7 +2269,7 @@ def test_convert_sup_to_srt_applies_local_conservative_correction(monkeypatch, t
         def recognize_batch(self, images):
             if self.role == "ocr":
                 return ["ABC"]
-            if self.role == "ocr-fast":
+            if self.role == "ocr-compare":
                 return ["ADC"]
             if self.role == "corrector":
                 return ["AECZ"]
@@ -2327,7 +2322,7 @@ def test_convert_sup_to_srt_applies_local_conservative_correction(monkeypatch, t
     assert result.detector_record_count == 1
     assert result.correction_record_count == 1
     assert result.correction_applied_count == 1
-    assert [config.role for config in created_configs] == ["ocr", "ocr-fast", "corrector"]
+    assert [config.role for config in created_configs] == ["ocr", "ocr-compare", "corrector"]
     assert created_configs[2].prompt_text == (
         "Transcribe only the visible subtitle text in the image. Output only the text. "
         "Preserve line breaks. Do not explain."
@@ -2339,7 +2334,7 @@ def test_convert_sup_to_srt_applies_local_conservative_correction(monkeypatch, t
     assert created_configs[2].threads_batch is None
     assert created_configs[2].no_mmproj_offload is None
     assert [entry.text for entry in written_entries] == ["AEC"]
-    assert closed_roles == ["ocr", "ocr-fast", "corrector"]
+    assert closed_roles == ["ocr", "ocr-compare", "corrector"]
     assert max_live_count == 1
     assert manifest[0]["corrector_prompt_style"] == "strict_ocr_v1"
     assert manifest[0]["conservative_merged_text"] == "AEC"
@@ -2491,7 +2486,7 @@ def test_convert_sup_to_srt_applies_qwen_mmproj_offload_override_when_requested(
         def recognize_batch(self, images):
             if self.role == "ocr":
                 return ["ABC"]
-            if self.role == "ocr-fast":
+            if self.role == "ocr-compare":
                 return ["ADC"]
             if self.role == "corrector":
                 return ["AECZ"]
@@ -2567,7 +2562,7 @@ def test_convert_sup_to_srt_applies_gemini_tall_prompt_gating(monkeypatch, tmp_p
         def recognize_batch(self, images):
             if self.role == "ocr":
                 return ["ABC"]
-            if self.role == "detector":
+            if self.role == "ocr-compare":
                 return ["ADC"]
             raise AssertionError(f"unexpected role {self.role}")
 
@@ -2617,7 +2612,7 @@ def test_convert_sup_to_srt_applies_gemini_tall_prompt_gating(monkeypatch, tmp_p
     assert result.detector_record_count == 1
     assert result.correction_record_count == 1
     assert result.correction_applied_count == 1
-    assert created_roles == ["ocr", "detector"]
+    assert created_roles == ["ocr", "ocr-compare"]
     assert gemini_calls == ["tall"]
     assert [entry.text for entry in written_entries] == ["AEC"]
     assert manifest[0]["corrector_prompt_style"] == "general_vertical_hint_v1"
@@ -2690,10 +2685,8 @@ def test_convert_sup_to_srt_detector_reuses_exact_duplicate_images_within_branch
             role_calls[self.role] = role_calls.get(self.role, 0) + 1
             if self.role == "ocr":
                 return [["BASE-WIDE"], ["BASE-TALL"]][role_calls[self.role] - 1]
-            if self.role == "ocr-fast":
-                return ["ALT-WIDE"]
-            if self.role == "detector":
-                return ["ALT-TALL"]
+            if self.role == "ocr-compare":
+                return [["ALT-WIDE"], ["ALT-TALL"]][role_calls[self.role] - 1]
             raise AssertionError(f"unexpected role {self.role}")
 
         def clear_device_cache(self) -> None:
@@ -2728,13 +2721,13 @@ def test_convert_sup_to_srt_detector_reuses_exact_duplicate_images_within_branch
     manifest = [json.loads(line) for line in detector_output.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     assert result.detector_record_count == 4
-    assert created_roles == ["ocr", "ocr-fast", "detector"]
-    assert role_calls == {"ocr": 2, "ocr-fast": 1, "detector": 1}
+    assert created_roles == ["ocr", "ocr-compare"]
+    assert role_calls == {"ocr": 2, "ocr-compare": 2}
     assert [row["detector_branch"] for row in manifest] == [
-        "alternate_read_non_tall",
-        "alternate_read_non_tall",
-        "repeat_drift_tall",
-        "repeat_drift_tall",
+        "cross_version_default",
+        "cross_version_default",
+        "cross_version_default",
+        "cross_version_default",
     ]
     assert [row["baseline_text"] for row in manifest] == [
         "BASE-WIDE",
@@ -2792,7 +2785,7 @@ def test_convert_sup_to_srt_qwen_corrector_reuses_exact_duplicate_images(monkeyp
             role_calls[self.role] = role_calls.get(self.role, 0) + 1
             if self.role == "ocr":
                 return ["ABC"]
-            if self.role == "ocr-fast":
+            if self.role == "ocr-compare":
                 return ["ADC"]
             if self.role == "corrector":
                 return ["AECZ"]
@@ -2837,8 +2830,8 @@ def test_convert_sup_to_srt_qwen_corrector_reuses_exact_duplicate_images(monkeyp
 
     assert result.detector_record_count == 2
     assert result.correction_record_count == 2
-    assert created_roles == ["ocr", "ocr-fast", "corrector"]
-    assert role_calls == {"ocr": 1, "ocr-fast": 1, "corrector": 1}
+    assert created_roles == ["ocr", "ocr-compare", "corrector"]
+    assert role_calls == {"ocr": 1, "ocr-compare": 1, "corrector": 1}
     assert [row["corrector_text"] for row in manifest] == ["AECZ", "AECZ"]
     assert [row["conservative_merged_text"] for row in manifest] == ["AEC", "AEC"]
 
@@ -2891,7 +2884,7 @@ def test_apply_gemini_corrections_reuses_exact_duplicate_images(monkeypatch) -> 
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text="ABC",
             option_text="ADC",
             diff_label="meaningful_difference",
@@ -2907,7 +2900,7 @@ def test_apply_gemini_corrections_reuses_exact_duplicate_images(monkeypatch) -> 
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text="AEC",
             option_text="ADC",
             diff_label="meaningful_difference",
@@ -2953,7 +2946,7 @@ def test_apply_gemini_corrections_does_not_reuse_when_shape_differs(monkeypatch)
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text="ABC",
             option_text="ADC",
             diff_label="meaningful_difference",
@@ -3012,7 +3005,7 @@ def test_collect_gemini_correction_responses_runs_in_parallel_and_preserves_orde
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text="ABC",
             option_text="ADC",
             diff_label="meaningful_difference",
@@ -3101,9 +3094,7 @@ def test_convert_sup_to_srt_keeps_baseline_for_failed_gemini_rows(monkeypatch, t
         def recognize_batch(self, images):
             if self.role == "ocr":
                 return ["ABC" if image.size == (20, 2) else "DEF" for image in images]
-            if self.role == "ocr-fast":
-                return ["AXC" if image.size == (20, 2) else "DZF" for image in images]
-            if self.role == "detector":
+            if self.role == "ocr-compare":
                 return ["AXC" if image.size == (20, 2) else "DZF" for image in images]
             raise AssertionError(f"unexpected role {self.role}")
 
@@ -3174,7 +3165,7 @@ def test_apply_gemini_corrections_still_fails_fast_on_configuration_error(monkey
             detector_branch="alternate_read_non_tall",
             shape="wide",
             ratio=0.1,
-            option_role="ocr-fast",
+            option_role="ocr-compare",
             baseline_text="ABC",
             option_text="ADC",
             diff_label="meaningful_difference",

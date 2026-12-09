@@ -36,7 +36,7 @@ class _LlamaServerRecognitionResult:
     completion_tokens: int | None
 
 
-_REQUEST_BUDGET_ROLES = frozenset({"ocr", "ocr-fast", "detector"})
+_REQUEST_BUDGET_ROLES = frozenset({"ocr", "ocr-fast", "ocr-compare", "detector"})
 
 
 @dataclass
@@ -81,7 +81,8 @@ class LlamaServerOCRBackend:
                 role=normalized_role,
                 profile=normalized_profile,
                 binary_path=resolved_binary,
-                model_path=self.model_path.expanduser().resolve(),
+                # Preserve shard filenames in symlink-backed Hub snapshots.
+                model_path=self.model_path.expanduser().absolute(),
                 mmproj_path=self.mmproj_path.expanduser().resolve(),
                 host=self.host,
                 port=self.port or DEFAULT_ROLE_PORTS[normalized_role],

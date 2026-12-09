@@ -213,7 +213,7 @@ def test_optional_bundles_keep_pinned_revision_and_hashes(monkeypatch, tmp_path,
     else:
         repo = model_store.DEFAULT_QWEN_CORRECTOR_MODEL_ID
         files = {
-            model_store.DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME: b"weights",
+            **{name: b"shard" for name in model_store.DEFAULT_QWEN_CORRECTOR_BUNDLE.file_hashes},
             model_store.DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME: b"projector",
         }
         attribute = "DEFAULT_QWEN_CORRECTOR_BUNDLE"
@@ -224,6 +224,7 @@ def test_optional_bundles_keep_pinned_revision_and_hashes(monkeypatch, tmp_path,
     )
     monkeypatch.setattr(model_store, attribute, bundle)
     for name, data in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True, parents=True)
         (tmp_path / name).write_bytes(data)
     calls = []
 

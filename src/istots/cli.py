@@ -49,6 +49,7 @@ from istots.app.smoke import (
     plan_smoke_request,
 )
 from istots.corrector import (
+    DEFAULT_GEMINI_MODEL,
     DEFAULT_GEMINI_MAX_ATTEMPTS,
     DEFAULT_GEMINI_MAX_WORKERS,
     DEFAULT_GEMINI_REQUEST_TIMEOUT_SEC,
@@ -301,7 +302,7 @@ def _add_convert_arguments(parser: argparse.ArgumentParser) -> None:
         type=Path,
         default=None,
         help=(
-            "Write retained hybrid detector disagreements to a JSONL manifest. "
+            "Write normalized cross-version OCR disagreements to a JSONL manifest. "
             "Requires `--engine llama-server` with `--ocr-mode default`."
         ),
     )
@@ -353,32 +354,32 @@ def _add_convert_arguments(parser: argparse.ArgumentParser) -> None:
         "--qwen-profile",
         choices=("auto", "cpu"),
         default="auto",
-        help="Qwen3.5 llama-server runtime profile for `--corrector qwen-local`",
+        help="Qwen4 llama-server runtime profile for `--corrector qwen-local`",
     )
     parser.add_argument(
         "--qwen-port",
         type=int,
         default=None,
-        help="Override the Qwen3.5 llama-server port for `--corrector qwen-local`.",
+        help="Override the Qwen4 llama-server port for `--corrector qwen-local`.",
     )
     parser.add_argument("--corrector-port", dest="qwen_port", type=int, help=argparse.SUPPRESS)
     parser.add_argument(
         "--qwen-threads",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server thread count for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server thread count for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-threads-batch",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server batch thread count for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server batch thread count for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-gpu-layers",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server GPU layer count for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server GPU layer count for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-no-mmproj-offload",
@@ -390,29 +391,29 @@ def _add_convert_arguments(parser: argparse.ArgumentParser) -> None:
         "--qwen-ctx-size",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server context size for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server context size for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-n-predict",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server `-n` value for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server `-n` value for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-reasoning",
         default=None,
-        help="Override Qwen3.5 llama-server reasoning mode for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server reasoning mode for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-startup-timeout-sec",
         type=float,
         default=120.0,
-        help="Qwen3.5 llama-server startup timeout in seconds for `--corrector qwen-local`.",
+        help="Qwen4 llama-server startup timeout in seconds for `--corrector qwen-local`.",
     )
     parser.add_argument("--corrector-startup-timeout-sec", dest="qwen_startup_timeout_sec", type=float, help=argparse.SUPPRESS)
     parser.add_argument(
         "--corrector-gemini-model",
-        default="gemini-3.1-pro-preview",
+        default=DEFAULT_GEMINI_MODEL,
         help="Gemini model id for `--corrector gemini`.",
     )
     parser.add_argument(
@@ -572,7 +573,7 @@ def _add_smoke_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--no-detector",
         action="store_true",
-        help="Skip the retained hybrid detector manifest in smoke validation",
+        help="Skip the cross-version detector manifest in smoke validation",
     )
     parser.add_argument(
         "--detector-mode",
@@ -616,32 +617,32 @@ def _add_smoke_arguments(parser: argparse.ArgumentParser) -> None:
         "--qwen-profile",
         choices=("auto", "cpu"),
         default="auto",
-        help="Qwen3.5 llama-server runtime profile for `--corrector qwen-local`.",
+        help="Qwen4 llama-server runtime profile for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-port",
         type=int,
         default=None,
-        help="Override the Qwen3.5 llama-server port for `--corrector qwen-local`.",
+        help="Override the Qwen4 llama-server port for `--corrector qwen-local`.",
     )
     parser.add_argument("--corrector-port", dest="qwen_port", type=int, help=argparse.SUPPRESS)
     parser.add_argument(
         "--qwen-threads",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server thread count for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server thread count for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-threads-batch",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server batch thread count for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server batch thread count for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-gpu-layers",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server GPU layer count for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server GPU layer count for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-no-mmproj-offload",
@@ -653,29 +654,29 @@ def _add_smoke_arguments(parser: argparse.ArgumentParser) -> None:
         "--qwen-ctx-size",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server context size for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server context size for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-n-predict",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server `-n` value for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server `-n` value for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-reasoning",
         default=None,
-        help="Override Qwen3.5 llama-server reasoning mode for `--corrector qwen-local`.",
+        help="Override Qwen4 llama-server reasoning mode for `--corrector qwen-local`.",
     )
     parser.add_argument(
         "--qwen-startup-timeout-sec",
         type=float,
         default=120.0,
-        help="Qwen3.5 llama-server startup timeout in seconds for `--corrector qwen-local`.",
+        help="Qwen4 llama-server startup timeout in seconds for `--corrector qwen-local`.",
     )
     parser.add_argument("--corrector-startup-timeout-sec", dest="qwen_startup_timeout_sec", type=float, help=argparse.SUPPRESS)
     parser.add_argument(
         "--corrector-gemini-model",
-        default="gemini-3.1-pro-preview",
+        default=DEFAULT_GEMINI_MODEL,
         help="Gemini model id for `--corrector gemini`.",
     )
     parser.add_argument(
@@ -1025,31 +1026,31 @@ def _add_doctor_arguments(parser: argparse.ArgumentParser) -> None:
         "--qwen-profile",
         choices=("auto", "cpu"),
         default="auto",
-        help="Qwen3.5 runtime profile for `doctor runtime qwen` and `doctor workflow corrector-qwen`.",
+        help="Qwen4 runtime profile for `doctor runtime qwen` and `doctor workflow corrector-qwen`.",
     )
     parser.add_argument(
         "--qwen-port",
         type=int,
         default=None,
-        help="Override the Qwen3.5 llama-server port for structured doctor runs.",
+        help="Override the Qwen4 llama-server port for structured doctor runs.",
     )
     parser.add_argument(
         "--qwen-threads",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server thread count for structured doctor runs.",
+        help="Override Qwen4 llama-server thread count for structured doctor runs.",
     )
     parser.add_argument(
         "--qwen-threads-batch",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server batch thread count for structured doctor runs.",
+        help="Override Qwen4 llama-server batch thread count for structured doctor runs.",
     )
     parser.add_argument(
         "--qwen-gpu-layers",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server GPU layer count for structured doctor runs.",
+        help="Override Qwen4 llama-server GPU layer count for structured doctor runs.",
     )
     parser.add_argument(
         "--qwen-no-mmproj-offload",
@@ -1060,24 +1061,24 @@ def _add_doctor_arguments(parser: argparse.ArgumentParser) -> None:
         "--qwen-ctx-size",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server context size for structured doctor runs.",
+        help="Override Qwen4 llama-server context size for structured doctor runs.",
     )
     parser.add_argument(
         "--qwen-n-predict",
         type=int,
         default=None,
-        help="Override Qwen3.5 llama-server `-n` value for structured doctor runs.",
+        help="Override Qwen4 llama-server `-n` value for structured doctor runs.",
     )
     parser.add_argument(
         "--qwen-reasoning",
         default=None,
-        help="Override Qwen3.5 llama-server reasoning mode for structured doctor runs.",
+        help="Override Qwen4 llama-server reasoning mode for structured doctor runs.",
     )
     parser.add_argument(
         "--qwen-startup-timeout-sec",
         type=float,
         default=120.0,
-        help="Qwen3.5 llama-server startup timeout for structured doctor runs.",
+        help="Qwen4 llama-server startup timeout for structured doctor runs.",
     )
     parser.add_argument(
         "--quiet",

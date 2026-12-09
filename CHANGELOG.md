@@ -1,6 +1,8 @@
 # Changelog
 
-## [0.5.1] - 2026-12-09
+## [0.6.0] - 2026-12-10
+
+- Compares normalized PaddleOCR-VL 1.8 and 1.6 default reads for detection and updates the optional correctors to Qwen4 and Gemini 4 Hydrogen.
 
 - Updates the default OCR model to PaddleOCR-VL 1.8; rerun `istots setup` (add `--with-hf-fallback` if used).
 

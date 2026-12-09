@@ -26,6 +26,9 @@ from istots.llama_sampling import (
     apply_openai_sampling_recipe,
 )
 from istots.model_store import (
+    DETECTOR_GGUF_MODEL_ID,
+    DETECTOR_GGUF_FILENAME,
+    DETECTOR_GGUF_MMPROJ_FILENAME,
     DEFAULT_GGUF_FILENAME,
     DEFAULT_GGUF_MODEL_ID,
     DEFAULT_GGUF_MMPROJ_FILENAME,
@@ -51,6 +54,7 @@ _LLAMA_SERVER_SHUTDOWN_REQUESTED = False
 class LlamaServerRole(StrEnum):
     OCR = "ocr"
     OCR_FAST = "ocr-fast"
+    OCR_COMPARE = "ocr-compare"
     DETECTOR = "detector"
     CORRECTOR = "corrector"
 
@@ -63,6 +67,7 @@ class LlamaServerProfile(StrEnum):
 DEFAULT_ROLE_PORTS: dict[LlamaServerRole, int] = {
     LlamaServerRole.OCR: 18080,
     LlamaServerRole.OCR_FAST: 18081,
+    LlamaServerRole.OCR_COMPARE: 18082,
     LlamaServerRole.DETECTOR: 18082,
     LlamaServerRole.CORRECTOR: 18083,
 }
@@ -1001,6 +1006,12 @@ def resolve_llama_server_role_assets(
     min_pixels: int = 32768,
 ) -> LlamaServerRoleAssets:
     normalized_role = normalize_llama_server_role(role)
+    if normalized_role is LlamaServerRole.OCR_COMPARE:
+        folder = resolve_local_model_path(DETECTOR_GGUF_MODEL_ID)
+        return LlamaServerRoleAssets(
+            role=normalized_role, model_path=folder / DETECTOR_GGUF_FILENAME,
+            mmproj_path=folder / DETECTOR_GGUF_MMPROJ_FILENAME,
+        )
     gguf_dir = resolve_local_model_path(DEFAULT_GGUF_MODEL_ID)
     model_path = (gguf_dir / DEFAULT_GGUF_FILENAME).resolve()
     base_mmproj_path = (gguf_dir / DEFAULT_GGUF_MMPROJ_FILENAME).resolve()

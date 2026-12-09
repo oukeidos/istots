@@ -12,8 +12,11 @@ DEFAULT_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.8"
 DEFAULT_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.8-GGUF"
 DEFAULT_GGUF_FILENAME = "PaddleOCR-VL-1.8-GGUF.gguf"
 DEFAULT_GGUF_MMPROJ_FILENAME = "PaddleOCR-VL-1.8-GGUF-mmproj.gguf"
-DEFAULT_QWEN_CORRECTOR_MODEL_ID = "unsloth/Qwen3.5-35B-A3B-GGUF"
-DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME = "Qwen3.5-35B-A3B-UD-Q4_K_XL.gguf"
+DETECTOR_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.6-GGUF"
+DETECTOR_GGUF_FILENAME = "PaddleOCR-VL-1.6-GGUF.gguf"
+DETECTOR_GGUF_MMPROJ_FILENAME = "PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
+DEFAULT_QWEN_CORRECTOR_MODEL_ID = "unsloth/Qwen4-35B-A3B-GGUF"
+DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME = "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
 DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME = "mmproj-BF16.gguf"
 
 
@@ -69,12 +72,21 @@ DEFAULT_GGUF_RUNTIME_BUNDLE = PinnedSnapshotBundle(
         DEFAULT_GGUF_FILENAME: "01583c92c074f87c87b6b79f40097848fdc79c752eb312dd77dfed4af61414ac",
     },
 )
+DETECTOR_GGUF_BUNDLE = PinnedSnapshotBundle(
+    repo_id=DETECTOR_GGUF_MODEL_ID,
+    revision="511b09642bb324401f15f97cc23bc67e8f0a291d",
+    file_hashes={
+        DETECTOR_GGUF_MMPROJ_FILENAME: "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a",
+        DETECTOR_GGUF_FILENAME: "f3ae46ec885050acf4b3d31944431e1fd90d50664fb09126af4a3c050ba14ee8",
+    },
+)
 DEFAULT_QWEN_CORRECTOR_BUNDLE = PinnedSnapshotBundle(
     repo_id=DEFAULT_QWEN_CORRECTOR_MODEL_ID,
-    revision="bc014a17be43adabd7066b7a86075ff935c6a4e2",
+    revision="3260a77d6f04ad2a5b227b1915b6a1d148140fad",
     file_hashes={
-        DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME: "1b0ac637dfa092bbba2793977db9485a40c4f8b42df5fe342f0076d61b66ae83",
-        DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME: "abe81a7212be307a7723ab47a51a87e5c46d0622273ccb04a6a6feba18b21d63",
+        DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME: "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6",
+        "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME: "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
     },
 )
 
@@ -111,6 +123,7 @@ def _bundle_for(model_id: str) -> PinnedSnapshotBundle | None:
             for bundle in (
                 DEFAULT_HF_MODEL_BUNDLE,
                 DEFAULT_GGUF_RUNTIME_BUNDLE,
+                DETECTOR_GGUF_BUNDLE,
                 DEFAULT_QWEN_CORRECTOR_BUNDLE,
             )
             if bundle.repo_id == model_id
@@ -120,7 +133,7 @@ def _bundle_for(model_id: str) -> PinnedSnapshotBundle | None:
 
 
 def _setup_command(model_id: str) -> str:
-    if model_id == DEFAULT_GGUF_MODEL_ID:
+    if model_id in (DEFAULT_GGUF_MODEL_ID, DETECTOR_GGUF_MODEL_ID):
         return "istots setup"
     if model_id == DEFAULT_QWEN_CORRECTOR_MODEL_ID:
         return "istots setup --with-qwen-corrector"
@@ -279,6 +292,11 @@ def download_gguf_runtime_assets(
     force: bool = False,
     cancel_callback: Callable[[], None] | None = None,
 ) -> tuple[Path, Path, Path]:
+    if model_id == DETECTOR_GGUF_MODEL_ID:
+        target, paths = _download_pinned_bundle(
+            bundle=DETECTOR_GGUF_BUNDLE, force=force, cancel_callback=cancel_callback
+        )
+        return target, paths[DETECTOR_GGUF_FILENAME], paths[DETECTOR_GGUF_MMPROJ_FILENAME]
     if is_default_pinned_gguf_model(model_id):
         target, resolved_paths = _download_pinned_bundle(
             bundle=DEFAULT_GGUF_RUNTIME_BUNDLE,
@@ -345,7 +363,8 @@ def ensure_local_qwen_corrector_assets(
     mmproj_filename: str = DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME,
 ) -> tuple[Path, Path]:
     target = resolve_local_model_path(model_id=model_id)
-    model_path = (target / model_filename).resolve()
+    # llama.cpp locates sibling shards by the snapshot filename.
+    model_path = (target / model_filename).absolute()
     mmproj_path = (target / mmproj_filename).resolve()
     missing_paths = [path for path in (model_path, mmproj_path) if not path.exists()]
     if missing_paths:
@@ -426,6 +445,9 @@ def setup_default_runtime_assets(
             gguf_mmproj_path=gguf_mmproj_path,
         )
         _invoke_cancel_callback(cancel_callback)
+        download_gguf_runtime_assets(
+            model_id=DETECTOR_GGUF_MODEL_ID, force=force, cancel_callback=cancel_callback
+        )
         derived_output_path = (
             derived_mmproj_output_path
             or resolve_derived_mmproj_output_path(

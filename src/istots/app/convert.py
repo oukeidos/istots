@@ -7,7 +7,7 @@ import time
 from typing import Callable
 
 from istots import model_store, pipeline
-from istots.corrector import CorrectorConfig, CorrectorMode
+from istots.corrector import DEFAULT_GEMINI_MODEL, CorrectorConfig, CorrectorMode
 from istots.gemini_auth import GeminiAuthError, require_gemini_api_key
 from istots.ocr import PaddleOCRVLRuntimeOverrides, Qwen35RuntimeOverrides
 
@@ -402,7 +402,7 @@ class ConvertRequest:
     qwen_n_predict: int | None = None
     qwen_reasoning: str | None = None
     qwen_startup_timeout_sec: float = _DEFAULT_RUNTIME_STARTUP_TIMEOUT_SEC
-    corrector_gemini_model: str = "gemini-3.1-pro-preview"
+    corrector_gemini_model: str = DEFAULT_GEMINI_MODEL
     corrector_api_key_env: str = "GEMINI_API_KEY"
     corrector_thinking_level: str | None = "low"
     corrector_media_resolution: str | None = None
@@ -716,7 +716,7 @@ def _build_corrector_config(
     resolved_corrector_mmproj_path = None
     if request.corrector == "qwen-local":
         if request.corrector_model_path is not None and request.corrector_mmproj_path is not None:
-            resolved_corrector_model_path = request.corrector_model_path.expanduser().resolve()
+            resolved_corrector_model_path = request.corrector_model_path.expanduser().absolute()
             resolved_corrector_mmproj_path = request.corrector_mmproj_path.expanduser().resolve()
         else:
             try:

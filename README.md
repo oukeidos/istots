@@ -1,7 +1,7 @@
 # IStoTS: Image Subtitles to Text Subtitles
 
 `istots` converts Blu-ray `SUP` subtitles into `SRT` with PaddleOCR-VL 1.8.
-It can select likely OCR errors for correction with local Qwen3.5 or cloud
+It can select likely OCR errors for correction with local Qwen4 or cloud
 Gemini, and mask Japanese furigana before recognition.
 
 ## CLI From Source
@@ -35,8 +35,8 @@ uv sync
 uv run istots setup
 ```
 
-Setup downloads the default GGUF model and vision projector (`mmproj`), then
-creates a separate projector for fast OCR. Default bundles use pinned
+Setup downloads the pinned 1.8 OCR and 1.6 detector GGUF models and their vision projectors, then
+creates a separate 1.8 projector for fast OCR. Default bundles use pinned
 revisions and verified file hashes.
 
 ### Optional Setup
@@ -62,7 +62,7 @@ correction require the `llama-server` backend.
 uv run istots setup --with-qwen-corrector
 ```
 
-Setup downloads the default Qwen3.5 model and matching vision projector.
+Setup downloads the two UD-Q4_K_XL shards of Qwen4-35B-A3B and its BF16 vision projector.
 Local correction requires sufficient RAM or VRAM.
 
 Custom model IDs or filenames are supported, but their revisions and file
@@ -101,10 +101,10 @@ Fast mode also works with `--engine hf`.
 
 ### Automatic Error Correction
 
-The detector compares OCR readings of the same subtitle image and selects
-rows whose output text differs. It compares default and fast reads for wide
-images, and repeats the default read for tall images. Disagreement is a
-candidate signal, not proof of an error; matching reads can still be wrong.
+The detector compares the default PaddleOCR-VL 1.8 and 1.6 reads on every subtitle
+image, including vertical text. It ignores whitespace and fullwidth ASCII differences
+when selecting rows. Small kana and punctuation differences can trigger a review.
+The SRT starts from the 1.8 read. Correction uses the original strings to locate edits.
 
 Choose a corrector to enable detection and selective correction:
 
@@ -113,8 +113,8 @@ uv run istots input.sup output.srt --corrector qwen-local
 uv run istots input.sup output.srt --corrector gemini
 ```
 
-Local correction uses Qwen3.5 through `llama-server`; cloud correction uses
-Gemini. Corrections are merged around detected differences to limit edits.
+Local correction uses Qwen4 through `llama-server`; cloud correction uses
+Gemini 4 Hydrogen (`gemini-4-hydrogen`). Corrections are merged around detected differences to limit edits.
 
 `--detector-mode wider` adds another default read. The optional
 `--detector-family-addon` extends candidates using recurring kanji-confusion
@@ -226,10 +226,10 @@ Generated projectors use a separate cache configured through
 
 ## Language Support
 
-PaddleOCR-VL provides multilingual OCR. Qwen3.5 and Gemini provide optional
+PaddleOCR-VL provides multilingual OCR. Qwen4 and Gemini provide optional
 correction for detector-selected rows. Language coverage depends on the model
 used for each stage; see the official references:
 
 - [PaddleOCR-VL language support](https://www.paddleocr.ai/main/en/version3.x/algorithm/PaddleOCR-VL/PaddleOCR-VL.html)
-- [Qwen3.5 multilingual support](https://qwen.ai/blog?id=qwen3.5)
+- [Qwen4 corrector model](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
 - [Gemini model language support](https://ai.google.dev/gemini-api/docs/models)

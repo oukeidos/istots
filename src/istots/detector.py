@@ -6,6 +6,14 @@ from pathlib import Path
 from istots.atomic_writer import atomic_write_jsonl
 
 
+def detector_comparison_key(text: str) -> str:
+    """Ignore whitespace and ASCII width while preserving kana and punctuation."""
+    return "".join(
+        chr(ord(char) - 0xFEE0) if "！" <= char <= "～" else char
+        for char in text if not char.isspace()
+    )
+
+
 @dataclass(frozen=True)
 class HybridDetectorRecord:
     index: int

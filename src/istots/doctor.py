@@ -29,6 +29,7 @@ from istots.llama_runtime import (
 from istots.model_store import (
     DEFAULT_MODEL_ID,
     DEFAULT_GGUF_RUNTIME_BUNDLE,
+    DETECTOR_GGUF_BUNDLE,
     DEFAULT_QWEN_CORRECTOR_BUNDLE,
     default_hf_cache_dir,
     ensure_local_qwen_corrector_assets,
@@ -61,14 +62,13 @@ def _report_to_check(name: str, report: LlamaServerDoctorReport) -> DoctorCheckR
     def _detail_value(value: object) -> str:
         return str(getattr(value, "value", value))
 
+    bundle = {
+        LlamaServerRole.CORRECTOR: DEFAULT_QWEN_CORRECTOR_BUNDLE,
+        LlamaServerRole.OCR_COMPARE: DETECTOR_GGUF_BUNDLE,
+    }.get(report.role, DEFAULT_GGUF_RUNTIME_BUNDLE)
     details: list[tuple[str, str]] = [
         ("hf_cache", str(default_hf_cache_dir())),
-        (
-            "default_bundle_revision",
-            (DEFAULT_QWEN_CORRECTOR_BUNDLE
-             if report.role == LlamaServerRole.CORRECTOR
-             else DEFAULT_GGUF_RUNTIME_BUNDLE).revision,
-        ),
+        ("default_bundle_revision", bundle.revision),
         ("role", _detail_value(report.role)),
         ("profile", _detail_value(report.profile)),
     ]
@@ -116,7 +116,7 @@ def run_paddle_runtime_doctor(
                 startup_timeout_sec=startup_timeout_sec,
             ),
         )
-        for role in (LlamaServerRole.OCR, LlamaServerRole.OCR_FAST, LlamaServerRole.DETECTOR)
+        for role in (LlamaServerRole.OCR, LlamaServerRole.OCR_FAST, LlamaServerRole.OCR_COMPARE, LlamaServerRole.DETECTOR)
     ]
     return DoctorSuiteResult(category="runtime", target="paddle", checks=tuple(checks))
 
@@ -173,7 +173,7 @@ def run_qwen_runtime_doctor(
                 raise RuntimeError(
                     "Qwen runtime doctor requires both --corrector-model-path and --corrector-mmproj-path when either is provided."
                 )
-            model_path = explicit_model_path.expanduser().resolve()
+            model_path = explicit_model_path.expanduser().absolute()
             mmproj_path = explicit_mmproj_path.expanduser().resolve()
         else:
             model_path, mmproj_path = ensure_local_qwen_corrector_assets()
@@ -314,7 +314,7 @@ def run_workflow_doctor(
                         raise RuntimeError(
                             "workflow corrector-qwen requires both explicit Qwen paths when either path is provided."
                         )
-                    model_path = explicit_qwen_model_path.expanduser().resolve()
+                    model_path = explicit_qwen_model_path.expanduser().absolute()
                     mmproj_path = explicit_qwen_mmproj_path.expanduser().resolve()
                 else:
                     model_path, mmproj_path = ensure_local_qwen_corrector_assets()

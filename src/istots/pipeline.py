@@ -33,11 +33,11 @@ from istots.corrector import (
     request_gemini_correction,
     write_correction_records,
 )
-from istots.detector import HybridDetectorRecord, write_hybrid_detector_records
+from istots.detector import HybridDetectorRecord, detector_comparison_key, write_hybrid_detector_records
 from istots.device import resolve_hf_device
 from istots.furigana_mask import build_furigana_masks
 from istots.llama_runtime import DEFAULT_ROLE_PORTS, LlamaServerRole
-from istots.model_store import DEFAULT_MODEL_ID
+from istots.model_store import DEFAULT_MODEL_ID, DETECTOR_GGUF_MODEL_ID
 from istots.ocr import (
     LOCAL_PADDLE_CTX_SIZE,
     OCRBackendConfig,
@@ -1590,86 +1590,47 @@ def _build_hybrid_detector_records(
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     verbose: bool,
 ) -> list[HybridDetectorRecord]:
-    wide_inputs = [item for item in prepared_inputs if not _prepared_is_tall(item)]
-    tall_inputs = [item for item in prepared_inputs if _prepared_is_tall(item)]
-
-    detector_specs: list[tuple[str, str, list[_PreparedOCRInput], OCRBackendConfig]] = []
-    if wide_inputs:
-        detector_specs.append(
-            (
-                "alternate_read_non_tall",
-                "ocr-fast",
-                wide_inputs,
-                _build_paddle_backend_config(
-                    base_config=detector_backend_config,
-                    role="ocr-fast",
-                    overrides=paddle_runtime_overrides,
-                ),
+    if not prepared_inputs:
+        return []
+    config = _build_paddle_backend_config(
+        base_config=replace(detector_backend_config, model_id=DETECTOR_GGUF_MODEL_ID),
+        role="ocr-compare",
+        overrides=paddle_runtime_overrides,
+    )
+    with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
+        option_texts = _recognize_prepared_inputs(
+            prepared_inputs, backend=backend, verbose=verbose, branch_label="detector-cross-version"
+        )
+    detector_records = []
+    for item, baseline_text, option_text in zip(prepared_inputs, baseline_texts, option_texts, strict=True):
+        if detector_comparison_key(baseline_text) == detector_comparison_key(option_text):
+            continue
+        ratio = _prepared_aspect_ratio(item)
+        diff = assess_difference(
+            baseline_text,
+            option_text,
+            profile=DEFAULT_TEXT_DIFF_PROFILE,
+        )
+        detector_records.append(
+            HybridDetectorRecord(
+                index=item.index,
+                raw_index=item.raw_index,
+                window_id=item.window_id,
+                start_ms=_timedelta_to_ms(item.start),
+                end_ms=_timedelta_to_ms(item.end),
+                detector_branch="cross_version_default",
+                shape="tall" if _prepared_is_tall(item) else "wide",
+                ratio=ratio,
+                option_role="ocr-compare",
+                baseline_text=baseline_text,
+                option_text=option_text,
+                diff_label=diff.label,
+                meaningful=diff.meaningful,
+                char_error_rate=diff.char_error_rate,
+                source_tags=("hybrid_detector",),
+                alternate_source_kind="default_1.6",
             )
         )
-    if tall_inputs:
-        detector_specs.append(
-            (
-                "repeat_drift_tall",
-                "detector",
-                tall_inputs,
-                _build_paddle_backend_config(
-                    base_config=detector_backend_config,
-                    role="detector",
-                    overrides=paddle_runtime_overrides,
-                ),
-            )
-        )
-
-    detector_records: list[HybridDetectorRecord] = []
-    baseline_by_index = {
-        item.index: text for item, text in zip(prepared_inputs, baseline_texts, strict=True)
-    }
-
-    for branch_name, option_role, branch_inputs, config in detector_specs:
-        with _managed_ocr_backend(
-            config,
-            allow_hf_auto_cpu_fallback=False,
-            verbose=verbose,
-        ) as (backend, _):
-            option_texts = _recognize_prepared_inputs(
-                branch_inputs,
-                backend=backend,
-                verbose=verbose,
-                branch_label=f"detector-{branch_name}",
-            )
-            for item, option_text in zip(branch_inputs, option_texts, strict=True):
-                baseline_text = baseline_by_index[item.index]
-                if baseline_text == option_text:
-                    continue
-                ratio = _prepared_aspect_ratio(item)
-                diff = assess_difference(
-                    baseline_text,
-                    option_text,
-                    profile=DEFAULT_TEXT_DIFF_PROFILE,
-                )
-                detector_records.append(
-                    HybridDetectorRecord(
-                        index=item.index,
-                        raw_index=item.raw_index,
-                        window_id=item.window_id,
-                        start_ms=_timedelta_to_ms(item.start),
-                        end_ms=_timedelta_to_ms(item.end),
-                        detector_branch=branch_name,
-                        shape="tall" if branch_name == "repeat_drift_tall" else "wide",
-                        ratio=ratio,
-                        option_role=option_role,
-                        baseline_text=baseline_text,
-                        option_text=option_text,
-                        diff_label=diff.label,
-                        meaningful=diff.meaningful,
-                        char_error_rate=diff.char_error_rate,
-                        source_tags=("hybrid_detector",),
-                        alternate_source_kind=(
-                            "min32768" if branch_name == "alternate_read_non_tall" else "temp0_repeat"
-                        ),
-                    )
-                )
     return detector_records
 
 

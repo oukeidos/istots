@@ -15,6 +15,7 @@ from istots.app.convert import (
     execute_convert_plan,
     plan_convert_request,
 )
+from istots.corrector import DEFAULT_GEMINI_MODEL
 from istots.model_store import DEFAULT_MODEL_ID
 
 
@@ -69,7 +70,7 @@ class SmokeRequest:
     qwen_n_predict: int | None = None
     qwen_reasoning: str | None = None
     qwen_startup_timeout_sec: float = 120.0
-    corrector_gemini_model: str = "gemini-3.1-pro-preview"
+    corrector_gemini_model: str = DEFAULT_GEMINI_MODEL
     corrector_api_key_env: str = "GEMINI_API_KEY"
     corrector_thinking_level: str | None = "low"
     corrector_media_resolution: str | None = None

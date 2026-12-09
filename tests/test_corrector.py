@@ -83,23 +83,24 @@ def test_request_gemini_one_once_sends_inline_image_part(monkeypatch) -> None:
     payload, _ = corrector._request_gemini_one_once(  # noqa: SLF001
         api_key="test-key",
         api_base="https://example.test/models",
-        model="gemini-test",
+        model=corrector.DEFAULT_GEMINI_MODEL,
         prompt="prompt-text",
         image=Image.new("RGB", (2, 3), "white"),
         thinking_level="low",
         media_resolution=None,
-        temperature=1.0,
+        temperature=None,
         request_timeout=30.0,
         retry_after_cap_sec=12.0,
     )
 
     body = captured["body"]
-    assert captured["url"] == "https://example.test/models/gemini-test:generateContent"
+    assert captured["url"] == "https://example.test/models/gemini-4-hydrogen:generateContent"
     assert captured["headers"]["Content-type"] == "application/json"
     assert captured["headers"]["X-goog-api-key"] == "test-key"
     assert body["contents"][0]["parts"][0]["inline_data"]["mime_type"] == "image/png"
     assert body["contents"][0]["parts"][1] == {"text": "prompt-text"}
     assert body["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
+    assert "temperature" not in body["generationConfig"]
     assert payload["text"] == "ok"
 
 

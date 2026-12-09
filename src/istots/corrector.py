@@ -38,7 +38,7 @@ GENERAL_VERTICAL_HINT_V1_PROMPT = (
     + "Do not introduce extra line breaks only because the text is vertical."
 )
 DEFAULT_GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-DEFAULT_GEMINI_MODEL = "gemini-3.1-pro-preview"
+DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
 DEFAULT_GEMINI_MAX_ATTEMPTS = 4
 DEFAULT_GEMINI_RETRY_INITIAL_SLEEP_SEC = 1.0
 DEFAULT_GEMINI_RETRY_MAX_SLEEP_SEC = 15.0
@@ -72,7 +72,7 @@ class CorrectorConfig:
     gemini_model: str = DEFAULT_GEMINI_MODEL
     thinking_level: str | None = "low"
     media_resolution: str | None = None
-    temperature: float = 1.0
+    temperature: float | None = None
     cache_dir: Path | None = None
     max_attempts: int = DEFAULT_GEMINI_MAX_ATTEMPTS
     retry_initial_sleep: float = DEFAULT_GEMINI_RETRY_INITIAL_SLEEP_SEC
@@ -178,6 +178,9 @@ def request_gemini_correction(
         raise GeminiConfigurationError(str(exc)) from exc
 
     prompt, prompt_style = corrector_prompt_for_shape(config, shape)
+    temperature = config.temperature
+    if temperature is None and config.gemini_model != DEFAULT_GEMINI_MODEL:
+        temperature = 1.0
     payload = _request_gemini_one(
         api_key=api_key,
         api_base=config.api_base,
@@ -186,7 +189,7 @@ def request_gemini_correction(
         image=image,
         thinking_level=config.thinking_level,
         media_resolution=config.media_resolution,
-        temperature=config.temperature,
+        temperature=temperature,
         cache_dir=config.cache_dir,
         max_attempts=config.max_attempts,
         retry_initial_sleep=config.retry_initial_sleep,
@@ -222,7 +225,7 @@ def _cache_request_key(
     prompt: str,
     thinking_level: str | None,
     media_resolution: str | None,
-    temperature: float,
+    temperature: float | None,
     image_bytes: bytes,
 ) -> tuple[str, dict[str, str | float | None]]:
     request_meta: dict[str, str | float | None] = {
@@ -479,7 +482,7 @@ def _request_gemini_one_once(
     image: Image.Image,
     thinking_level: str | None,
     media_resolution: str | None,
-    temperature: float,
+    temperature: float | None,
     request_timeout: float,
     retry_after_cap_sec: float,
 ) -> tuple[dict, float]:
@@ -504,7 +507,9 @@ def _request_gemini_one_once(
             }
         ]
     }
-    generation_config: dict[str, object] = {"temperature": temperature}
+    generation_config: dict[str, object] = {}
+    if temperature is not None:
+        generation_config["temperature"] = temperature
     if thinking_level is not None:
         generation_config["thinkingConfig"] = {"thinkingLevel": thinking_level}
     body["generationConfig"] = generation_config
@@ -573,7 +578,7 @@ def _request_gemini_one(
     image: Image.Image,
     thinking_level: str | None,
     media_resolution: str | None,
-    temperature: float,
+    temperature: float | None,
     cache_dir: Path | None,
     max_attempts: int,
     retry_initial_sleep: float,
