@@ -72,6 +72,15 @@ DEFAULT_GGUF_RUNTIME_BUNDLE = PinnedSnapshotBundle(
         DEFAULT_GGUF_FILENAME: "01583c92c074f87c87b6b79f40097848fdc79c752eb312dd77dfed4af61414ac",
     },
 )
+CPT_FLEX_BUNDLE = PinnedSnapshotBundle(
+    repo_id="muscgab/manga-ocr-base-CPT-flex",
+    revision="9cc15742f8dc37cb5222a6569839bc774dfc0392",
+    file_hashes={
+        "config.json": "f155e8eb46b9adfe7d4465afd665fbe156fbdc4357dae4bebe626cdabe90c25a",
+        "model.safetensors": "d2f507aead9c9dd9fd02660d2825363edd36aba6ba1bbf6b387519f153f69ef0",
+        "nar_vocabulary_6817.json": "9f1059427b54216c869dbf1244157f86bef74b1a0061c46a6001402c6f0c1dbf",
+    },
+)
 DETECTOR_GGUF_BUNDLE = PinnedSnapshotBundle(
     repo_id=DETECTOR_GGUF_MODEL_ID,
     revision="511b09642bb324401f15f97cc23bc67e8f0a291d",
@@ -124,6 +133,7 @@ def _bundle_for(model_id: str) -> PinnedSnapshotBundle | None:
                 DEFAULT_HF_MODEL_BUNDLE,
                 DEFAULT_GGUF_RUNTIME_BUNDLE,
                 DETECTOR_GGUF_BUNDLE,
+                CPT_FLEX_BUNDLE,
                 DEFAULT_QWEN_CORRECTOR_BUNDLE,
             )
             if bundle.repo_id == model_id
@@ -133,7 +143,7 @@ def _bundle_for(model_id: str) -> PinnedSnapshotBundle | None:
 
 
 def _setup_command(model_id: str) -> str:
-    if model_id in (DEFAULT_GGUF_MODEL_ID, DETECTOR_GGUF_MODEL_ID):
+    if model_id in (DEFAULT_GGUF_MODEL_ID, DETECTOR_GGUF_MODEL_ID, CPT_FLEX_BUNDLE.repo_id):
         return "istots setup"
     if model_id == DEFAULT_QWEN_CORRECTOR_MODEL_ID:
         return "istots setup --with-qwen-corrector"
@@ -448,6 +458,7 @@ def setup_default_runtime_assets(
         download_gguf_runtime_assets(
             model_id=DETECTOR_GGUF_MODEL_ID, force=force, cancel_callback=cancel_callback
         )
+        _download_pinned_bundle(bundle=CPT_FLEX_BUNDLE, force=force, cancel_callback=cancel_callback)
         derived_output_path = (
             derived_mmproj_output_path
             or resolve_derived_mmproj_output_path(

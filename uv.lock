@@ -425,7 +425,7 @@ wheels = [
 
 [[package]]
 name = "istots"
-version = "0.6.0"
+version = "0.6.1"
 source = { editable = "." }
 dependencies = [
     { name = "gguf" },
@@ -433,11 +433,12 @@ dependencies = [
     { name = "keyring" },
     { name = "numpy" },
     { name = "pillow" },
+    { name = "safetensors" },
+    { name = "torch" },
 ]
 
 [package.optional-dependencies]
 hf = [
-    { name = "torch" },
     { name = "transformers" },
 ]
 
@@ -454,7 +455,8 @@ requires-dist = [
     { name = "keyring", specifier = ">=25.6.0" },
     { name = "numpy", specifier = ">=1.26.0" },
     { name = "pillow", specifier = ">=10.4.0" },
-    { name = "torch", marker = "extra == 'hf'", specifier = ">=2.6.0" },
+    { name = "safetensors" },
+    { name = "torch", specifier = ">=2.6.0" },
     { name = "transformers", marker = "extra == 'hf'", specifier = ">=5.0.0" },
 ]
 provides-extras = ["hf"]

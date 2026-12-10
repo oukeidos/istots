@@ -31,12 +31,13 @@ This notice reflects the current repository state based on:
 | `keyring` | `25.7.0` | MIT | Stores Gemini API credentials locally. |
 | `numpy` | `2.4.2` | `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0` | Supports parsing and image-processing logic. |
 | `Pillow` | `12.1.1` | `MIT-CMU` | Handles image decoding, rendering, and OCR image transport. |
+| `torch` | `2.10.0` | `BSD-3-Clause` | Runs muscgab/manga-ocr-base-CPT-flex detection and the optional Hugging Face OCR backend. |
+| `safetensors` | `0.7.0` | Apache 2.0 | Loads muscgab/manga-ocr-base-CPT-flex weights. |
 
 ### Optional `hf` Extra
 
 | Package | Locked Version | License | Purpose |
 | --- | --- | --- | --- |
-| `torch` | `2.10.0` | `BSD-3-Clause` | Provides the optional Hugging Face OCR runtime. |
 | `transformers` | `5.1.0` | `Apache 2.0` | Loads the optional Hugging Face OCR model and processor. |
 
 ## Locked Supporting Packages
@@ -85,14 +86,13 @@ installation.
 - `urllib3 2.6.3`
 - `zipp 3.23.0` (`python < 3.12`)
 
-### Optional `hf` Extra Support
+### Machine Learning Runtime Support
 
 - `Jinja2 3.1.6`
 - `MarkupSafe 3.0.3`
 - `mpmath 1.3.0`
 - `networkx 3.6.1`
 - `regex 2026.1.15`
-- `safetensors 0.7.0`
 - `setuptools 70.3.0` (`python >= 3.12`)
 - `sympy 1.14.0`
 - `tokenizers 0.22.2`
@@ -153,7 +153,7 @@ locally when the relevant setup flows are used.
 | HF fallback OCR model | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8> | `apache-2.0` according to the upstream model card | Used only by the optional `--engine hf` path. |
 | Primary OCR GGUF model and base mmproj | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF> | Review the upstream repository and model-card terms at the time of download | Used by the retained primary local OCR path. |
 | Derived fast OCR mmproj | Locally materialized from the official Paddle GGUF base mmproj | Inherits the applicable terms of the upstream source artifact | Created locally by `istots`; not downloaded as a separate upstream file. |
-| Detector OCR model and base mmproj | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF> | Review the upstream model-card terms | Supplies the alternate default read. |
+| Detector OCR model and base mmproj | <https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF> | Review the upstream model-card terms | Confirms disagreements between PaddleOCR-VL 1.8 and muscgab/manga-ocr-base-CPT-flex beyond kana size. |
 | Optional local Qwen corrector model and mmproj | <https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF> | Review the upstream repository and model-card terms at the time of download | Used only when the optional local Qwen corrector assets are installed. |
 | Optional pinned `gguf-py` snapshot fallback | <https://github.com/ggml-org/llama.cpp/tree/94ca829b6001019622c0f67fcd48e9ec6bd7dce8/gguf-py> | MIT | Used only as a fallback source when the installed `gguf` package is unavailable and the configured source mode allows downloading it. |
 
@@ -164,3 +164,7 @@ locally when the relevant setup flows are used.
 - A separately bundled llama-server binary requires notices for that exact upstream build.
 - Historical GUI releases retain their own notices; this document describes the current CLI source.
 - Refresh this notice when dependencies, model sources, or bundled runtimes change.
+
+## muscgab/manga-ocr-base-CPT-flex detector
+
+The bundled inference code comes from [manga-ocr-CPT, revision 3a267af](https://github.com/muscgab/manga-ocr-CPT/tree/3a267af89df14d4e399a3a7a82c924eb6eebf3fb). Its Apache-2.0 license and upstream notice accompany the source in `src/istots/_vendor/manga_ocr_cpt/`. Setup downloads the [muscgab/manga-ocr-base-CPT-flex weights](https://huggingface.co/muscgab/manga-ocr-base-CPT-flex) separately. Upstream licenses them under CC BY-NC-SA 4.0 and requires separate permission for commercial use.

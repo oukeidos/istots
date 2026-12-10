@@ -302,7 +302,7 @@ def _add_convert_arguments(parser: argparse.ArgumentParser) -> None:
         type=Path,
         default=None,
         help=(
-            "Write normalized cross-version OCR disagreements to a JSONL manifest. "
+            "Write CPT-flex and Paddle OCR disagreements to a JSONL manifest. "
             "Requires `--engine llama-server` with `--ocr-mode default`."
         ),
     )
@@ -573,7 +573,7 @@ def _add_smoke_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--no-detector",
         action="store_true",
-        help="Skip the cross-version detector manifest in smoke validation",
+        help="Skip the detector manifest in smoke validation",
     )
     parser.add_argument(
         "--detector-mode",

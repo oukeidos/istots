@@ -3,8 +3,16 @@ import pytest
 from istots import model_store
 from istots.derived_assets import resolve_derived_mmproj_output_path
 
+@pytest.fixture(autouse=True)
+def cpt_downloads(monkeypatch):
+    calls = []
+    monkeypatch.setattr(model_store, "_download_pinned_bundle", lambda **kwargs: calls.append(kwargs))
+    return calls
+
+
 def test_setup_default_runtime_assets_downloads_and_materializes_without_hf_by_default(
     monkeypatch,
+    cpt_downloads,
     tmp_path: Path,
 ) -> None:
     gguf_dir = tmp_path / "gguf_model"
@@ -63,6 +71,7 @@ def test_setup_default_runtime_assets_downloads_and_materializes_without_hf_by_d
         gguf_source_mode="auto",
     )
 
+    assert cpt_downloads == [dict(bundle=model_store.CPT_FLEX_BUNDLE, force=True, cancel_callback=None)]
     assert artifacts.hf_model_dir is None
     assert artifacts.gguf_model_dir == gguf_dir
     assert artifacts.gguf_model_path == gguf_model_path

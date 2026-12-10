@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1] - 2026-12-10
+
+- Makes muscgab/manga-ocr-base-CPT-flex the default detector alongside PaddleOCR-VL 1.8. Kana-size differences go directly to review, and PaddleOCR-VL 1.6 checks other disagreements. Run `uv sync` and rerun `istots setup` after upgrading to install the detector runtime and weights.
+
 ## [0.6.0] - 2026-12-10
 
 - Compares normalized PaddleOCR-VL 1.8 and 1.6 default reads for detection and updates the optional correctors to Qwen4 and Gemini 4 Hydrogen.

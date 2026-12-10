@@ -35,9 +35,10 @@ uv sync
 uv run istots setup
 ```
 
-Setup downloads the pinned 1.8 OCR and 1.6 detector GGUF models and their vision projectors, then
-creates a separate 1.8 projector for fast OCR. Default bundles use pinned
-revisions and verified file hashes.
+When upgrading from 0.6.0 to 0.6.1, run both commands above to install the
+muscgab/manga-ocr-base-CPT-flex runtime and its 444 MB of weights. Setup verifies the pinned model
+files, including both Paddle GGUF models and their vision projectors, and
+creates a separate 1.8 projector for fast OCR.
 
 ### Optional Setup
 
@@ -101,9 +102,13 @@ Fast mode also works with `--engine hf`.
 
 ### Automatic Error Correction
 
-The detector compares the default PaddleOCR-VL 1.8 and 1.6 reads on every subtitle
-image, including vertical text. It ignores whitespace and fullwidth ASCII differences
-when selecting rows. Small kana and punctuation differences can trigger a review.
+The detector compares PaddleOCR-VL 1.8 with muscgab/manga-ocr-base-CPT-flex on each unique subtitle
+image, including vertical text. Agreement after ignoring whitespace and ASCII
+width skips review. A difference confined to small versus regular kana goes
+directly to the corrector with the alternate text from muscgab/manga-ocr-base-CPT-flex. For other
+differences, PaddleOCR-VL 1.6 reads the image and supplies the alternate only
+if it also disagrees with 1.8. The muscgab/manga-ocr-base-CPT-flex runtime uses CUDA when available and supports CPU
+inference (`--paddle-profile cpu` forces CPU).
 The SRT starts from the 1.8 read. Correction uses the original strings to locate edits.
 
 Choose a corrector to enable detection and selective correction:

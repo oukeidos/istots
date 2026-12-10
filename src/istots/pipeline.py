@@ -38,6 +38,7 @@ from istots.device import resolve_hf_device
 from istots.furigana_mask import build_furigana_masks
 from istots.llama_runtime import DEFAULT_ROLE_PORTS, LlamaServerRole
 from istots.model_store import DEFAULT_MODEL_ID, DETECTOR_GGUF_MODEL_ID
+from istots.ocr.cpt_backend import cpt_flex_backend
 from istots.ocr import (
     LOCAL_PADDLE_CTX_SIZE,
     OCRBackendConfig,
@@ -1225,6 +1226,7 @@ def _convert_sup_to_srt_default_with_detector(
             paddle_runtime_overrides=paddle_runtime_overrides,
             detector_mode=detector_mode,
             verbose=verbose,
+            cancel_event=cancel_event,
         )
         if detector_family_addon:
             dominant_family, addon_records = _build_dominant_family_addon_records(
@@ -1589,49 +1591,81 @@ def _build_hybrid_detector_records(
     detector_backend_config: OCRBackendConfig,
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     verbose: bool,
+    cancel_event: threading.Event | None = None,
 ) -> list[HybridDetectorRecord]:
     if not prepared_inputs:
         return []
-    config = _build_paddle_backend_config(
-        base_config=replace(detector_backend_config, model_id=DETECTOR_GGUF_MODEL_ID),
-        role="ocr-compare",
-        overrides=paddle_runtime_overrides,
-    )
-    with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
-        option_texts = _recognize_prepared_inputs(
-            prepared_inputs, backend=backend, verbose=verbose, branch_label="detector-cross-version"
+    with cpt_flex_backend(profile=paddle_runtime_overrides.profile) as backend:
+        cpt_texts = _recognize_prepared_inputs(
+            prepared_inputs, backend=backend, verbose=verbose, branch_label="detector-cpt-flex",
+            cancel_event=cancel_event,
         )
-    detector_records = []
-    for item, baseline_text, option_text in zip(prepared_inputs, baseline_texts, option_texts, strict=True):
-        if detector_comparison_key(baseline_text) == detector_comparison_key(option_text):
+
+    records = []
+    pending = []
+    pending_baselines = []
+    for item, baseline, cpt in zip(prepared_inputs, baseline_texts, cpt_texts, strict=True):
+        primary_key = detector_comparison_key(baseline)
+        cpt_key = detector_comparison_key(cpt)
+        if primary_key == cpt_key:
             continue
-        ratio = _prepared_aspect_ratio(item)
-        diff = assess_difference(
-            baseline_text,
-            option_text,
-            profile=DEFAULT_TEXT_DIFF_PROFILE,
+        if primary_key.translate(_KANA_SIZE) == cpt_key.translate(_KANA_SIZE):
+            records.append(_detector_disagreement(item, baseline, cpt, kana_size=True))
+        else:
+            pending.append(item)
+            pending_baselines.append(baseline)
+
+    if verbose:
+        logger.info(
+            "CPT-flex detector: agreement=%d kana_size=%d paddle_confirmation=%d",
+            len(prepared_inputs) - len(records) - len(pending), len(records), len(pending),
         )
-        detector_records.append(
-            HybridDetectorRecord(
-                index=item.index,
-                raw_index=item.raw_index,
-                window_id=item.window_id,
-                start_ms=_timedelta_to_ms(item.start),
-                end_ms=_timedelta_to_ms(item.end),
-                detector_branch="cross_version_default",
-                shape="tall" if _prepared_is_tall(item) else "wide",
-                ratio=ratio,
-                option_role="ocr-compare",
-                baseline_text=baseline_text,
-                option_text=option_text,
-                diff_label=diff.label,
-                meaningful=diff.meaningful,
-                char_error_rate=diff.char_error_rate,
-                source_tags=("hybrid_detector",),
-                alternate_source_kind="default_1.6",
+    if pending:
+        _raise_if_conversion_cancelled(cancel_event, stage="Paddle 1.6 confirmation")
+        config = _build_paddle_backend_config(
+            base_config=replace(detector_backend_config, model_id=DETECTOR_GGUF_MODEL_ID),
+            role="ocr-compare",
+            overrides=paddle_runtime_overrides,
+        )
+        with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
+            options = _recognize_prepared_inputs(
+                pending, backend=backend, verbose=verbose, branch_label="detector-cross-version",
+                cancel_event=cancel_event,
             )
-        )
-    return detector_records
+        for item, baseline, option in zip(pending, pending_baselines, options, strict=True):
+            if detector_comparison_key(baseline) != detector_comparison_key(option):
+                records.append(_detector_disagreement(item, baseline, option, kana_size=False))
+    return sorted(records, key=lambda record: record.index)
+
+
+_KANA_SIZE = str.maketrans(
+    "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ",
+    "あいうえおつやゆよわかけアイウエオツヤユヨワカケ",
+)
+
+
+def _detector_disagreement(
+    item: _PreparedOCRInput, baseline: str, option: str, *, kana_size: bool,
+) -> HybridDetectorRecord:
+    diff = assess_difference(baseline, option, profile=DEFAULT_TEXT_DIFF_PROFILE)
+    return HybridDetectorRecord(
+        index=item.index,
+        raw_index=item.raw_index,
+        window_id=item.window_id,
+        start_ms=_timedelta_to_ms(item.start),
+        end_ms=_timedelta_to_ms(item.end),
+        detector_branch="cpt_kana_size" if kana_size else "cross_version_default",
+        shape="tall" if _prepared_is_tall(item) else "wide",
+        ratio=_prepared_aspect_ratio(item),
+        option_role="ocr-compare",
+        baseline_text=baseline,
+        option_text=option,
+        diff_label=diff.label,
+        meaningful=diff.meaningful,
+        char_error_rate=diff.char_error_rate,
+        source_tags=("cpt_kana_size" if kana_size else "hybrid_detector",),
+        alternate_source_kind="cpt_flex" if kana_size else "default_1.6",
+    )
 
 
 def _build_detector_surface_records(
@@ -1642,6 +1676,7 @@ def _build_detector_surface_records(
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     detector_mode: str,
     verbose: bool,
+    cancel_event: threading.Event | None = None,
 ) -> list[HybridDetectorRecord]:
     detector_records = _build_hybrid_detector_records(
         prepared_inputs,
@@ -1649,6 +1684,7 @@ def _build_detector_surface_records(
         detector_backend_config=detector_backend_config,
         paddle_runtime_overrides=paddle_runtime_overrides,
         verbose=verbose,
+        cancel_event=cancel_event,
     )
     if detector_mode != "wider":
         return detector_records

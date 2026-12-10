@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -24,6 +25,14 @@ from istots.ocr import (
     PaddleOCRVLRuntimeOverrides,
     Qwen35RuntimeOverrides,
 )
+
+
+@pytest.fixture(autouse=True)
+def cpt_backend_stub(monkeypatch):
+    # Exercise Paddle confirmation in the existing correction and merge cases.
+    backend = SimpleNamespace(recognize=lambda image: "CPT independent read")
+    monkeypatch.setattr(pipeline, "cpt_flex_backend", lambda **kwargs: nullcontext(backend))
+    return backend
 
 
 def _generated_token(prefix: str, index: int) -> str:
@@ -3276,3 +3285,36 @@ def test_overlap_window_segments_keeps_overlapping_cues_separate() -> None:
 def test_build_subtitle_entries_rejects_unknown_policy() -> None:
     with pytest.raises(ValueError, match="unsupported srt policy"):
         pipeline._build_subtitle_entries([], srt_policy="bad-mode")  # noqa: SLF001
+
+
+@pytest.mark.parametrize("include_confirmation", [False, True])
+def test_cpt_routes_only_unresolved_images_to_paddle(monkeypatch, cpt_backend_stub, include_confirmation):
+    baselines = ["Ａ B", "ちい"]
+    cpt_reads = ["AB", "ちぃ"]
+    if include_confirmation:
+        baselines.extend(["文", "字"])
+        cpt_reads.extend(["未", "未"])
+    items = [_prepared_input(index=i, image=Image.new("L", (8, 8), i)) for i in range(len(baselines))]
+    cpt_backend_stub.recognize = lambda image: cpt_reads[image.getpixel((0, 0))]
+    confirmed = []
+
+    def confirm(image):
+        index = image.getpixel((0, 0))
+        confirmed.append(index)
+        return {2: "文", 3: "宇"}[index]
+
+    def open_paddle(*args, **kwargs):
+        assert include_confirmation
+        return nullcontext((SimpleNamespace(recognize=confirm), "cpu"))
+
+    monkeypatch.setattr(pipeline, "_managed_ocr_backend", open_paddle)
+    records = pipeline._build_hybrid_detector_records(
+        items, baselines,
+        detector_backend_config=OCRBackendConfig(engine=OCREngine.LLAMA_SERVER, model_id="primary"),
+        paddle_runtime_overrides=PaddleOCRVLRuntimeOverrides(), verbose=False,
+    )
+    assert confirmed == ([2, 3] if include_confirmation else [])
+    expected = [(1, "ちぃ", "cpt_flex")]
+    if include_confirmation:
+        expected.append((3, "宇", "default_1.6"))
+    assert [(r.index, r.option_text, r.alternate_source_kind) for r in records] == expected
