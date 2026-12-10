@@ -302,9 +302,14 @@ def _add_convert_arguments(parser: argparse.ArgumentParser) -> None:
         type=Path,
         default=None,
         help=(
-            "Write CPT-flex and Paddle OCR disagreements to a JSONL manifest. "
+            "Write detector-selected OCR disagreements to a JSONL manifest. "
             "Requires `--engine llama-server` with `--ocr-mode default`."
         ),
+    )
+    parser.add_argument(
+        "--japanese-detector",
+        action="store_true",
+        help="Use muscgab/manga-ocr-base-CPT-flex to screen Japanese subtitles before Paddle 1.6 confirmation.",
     )
     parser.add_argument(
         "--detector-mode",
@@ -574,6 +579,11 @@ def _add_smoke_arguments(parser: argparse.ArgumentParser) -> None:
         "--no-detector",
         action="store_true",
         help="Skip the detector manifest in smoke validation",
+    )
+    parser.add_argument(
+        "--japanese-detector",
+        action="store_true",
+        help="Use muscgab/manga-ocr-base-CPT-flex to screen Japanese subtitles before Paddle 1.6 confirmation.",
     )
     parser.add_argument(
         "--detector-mode",
@@ -1375,6 +1385,7 @@ def _build_smoke_request(args: argparse.Namespace) -> SmokeRequest:
         use_temp_ocr_image_files=not args.no_temp_ocr_image_files,
         no_detector=args.no_detector,
         detector_mode=args.detector_mode,
+        japanese_detector=args.japanese_detector,
         detector_family_addon=args.detector_family_addon,
         corrector=args.corrector,
         corrector_model_path=args.corrector_model_path,
@@ -1522,6 +1533,7 @@ def _build_convert_request(args: argparse.Namespace) -> ConvertRequest:
         use_temp_ocr_image_files=not args.no_temp_ocr_image_files,
         detector_output=args.detector_output,
         detector_mode=args.detector_mode,
+        japanese_detector=args.japanese_detector,
         detector_family_addon=args.detector_family_addon,
         corrector=args.corrector,
         corrector_output=args.corrector_output,

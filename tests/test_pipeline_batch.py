@@ -27,9 +27,8 @@ from istots.ocr import (
 )
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def cpt_backend_stub(monkeypatch):
-    # Exercise Paddle confirmation in the existing correction and merge cases.
     backend = SimpleNamespace(recognize=lambda image: "CPT independent read")
     monkeypatch.setattr(pipeline, "cpt_flex_backend", lambda **kwargs: nullcontext(backend))
     return backend
@@ -1201,6 +1200,7 @@ def test_convert_sup_to_srt_fast_mode_uses_hf_min_pixels_on_non_tall_only(
 
 
 def test_convert_sup_to_srt_writes_hybrid_detector_manifest(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(pipeline, "cpt_flex_backend", lambda **kwargs: pytest.fail("unexpected CPT load"))
     input_sup = tmp_path / "input.sup"
     output_srt = tmp_path / "output.srt"
     detector_output = tmp_path / "detector.jsonl"
@@ -3309,7 +3309,7 @@ def test_cpt_routes_only_unresolved_images_to_paddle(monkeypatch, cpt_backend_st
 
     monkeypatch.setattr(pipeline, "_managed_ocr_backend", open_paddle)
     records = pipeline._build_hybrid_detector_records(
-        items, baselines,
+        items, baselines, japanese_detector=True,
         detector_backend_config=OCRBackendConfig(engine=OCREngine.LLAMA_SERVER, model_id="primary"),
         paddle_runtime_overrides=PaddleOCRVLRuntimeOverrides(), verbose=False,
     )

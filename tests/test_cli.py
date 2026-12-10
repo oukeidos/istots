@@ -1125,7 +1125,8 @@ def test_run_convert_passes_detector_mode(monkeypatch, tmp_path: Path) -> None:
     assert captured["detector_mode"] == "wider"
 
 
-def test_run_convert_passes_detector_family_addon(monkeypatch, tmp_path: Path) -> None:
+@pytest.mark.parametrize("japanese_detector", [False, True])
+def test_run_convert_passes_detector_family_addon(monkeypatch, tmp_path: Path, japanese_detector: bool) -> None:
     input_sup = tmp_path / "input.sup"
     input_sup.write_bytes(b"PG")
     output_srt = tmp_path / "output.srt"
@@ -1151,11 +1152,13 @@ def test_run_convert_passes_detector_family_addon(monkeypatch, tmp_path: Path) -
             "--detector-output",
             str(detector_output),
             "--detector-family-addon",
+            *(["--japanese-detector"] if japanese_detector else []),
         ]
     )
 
     assert rc == 0
     assert captured["detector_family_addon"] is True
+    assert captured["japanese_detector"] is japanese_detector
 
 
 def test_run_convert_passes_qwen_local_corrector_config(monkeypatch, tmp_path: Path) -> None:

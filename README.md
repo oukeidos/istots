@@ -102,7 +102,9 @@ Fast mode also works with `--engine hf`.
 
 ### Automatic Error Correction
 
-The detector compares PaddleOCR-VL 1.8 with muscgab/manga-ocr-base-CPT-flex on each unique subtitle
+By default, the detector compares PaddleOCR-VL 1.8 and 1.6 on every unique subtitle image.
+Add `--japanese-detector` for Japanese tracks to compare PaddleOCR-VL 1.8
+with muscgab/manga-ocr-base-CPT-flex on each unique subtitle
 image, including vertical text. Agreement after ignoring whitespace and ASCII
 width skips review. A difference confined to small versus regular kana goes
 directly to the corrector with the alternate text from muscgab/manga-ocr-base-CPT-flex. For other
@@ -116,6 +118,7 @@ Choose a corrector to enable detection and selective correction:
 ```bash
 uv run istots input.sup output.srt --corrector qwen-local
 uv run istots input.sup output.srt --corrector gemini
+uv run istots input.sup output.srt --corrector gemini --japanese-detector
 ```
 
 Local correction uses Qwen4 through `llama-server`; cloud correction uses

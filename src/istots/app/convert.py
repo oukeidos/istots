@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import threading
 import time
@@ -386,6 +386,7 @@ class ConvertRequest:
     enable_furigana_mask: bool = False
     use_temp_ocr_image_files: bool = True
     detector_output: Path | None = None
+    japanese_detector: bool = field(default=False, kw_only=True)
     detector_mode: str = "default"
     detector_family_addon: bool = False
     corrector: str = "off"
@@ -426,6 +427,7 @@ class ConvertExecutionPlan:
     max_new_tokens: int
     ocr_mode: str
     detector_output: Path | None
+    japanese_detector: bool = field(default=False, kw_only=True)
     detector_mode: str
     detector_family_addon: bool
     corrector_config: CorrectorConfig | None
@@ -516,6 +518,7 @@ def plan_convert_request(request: ConvertRequest) -> ConvertExecutionPlan:
         ocr_mode=request.ocr_mode,
         detector_output=detector_output,
         detector_mode=request.detector_mode,
+        japanese_detector=request.japanese_detector,
         detector_family_addon=request.detector_family_addon,
         corrector_config=corrector_config,
         enable_furigana_mask=request.enable_furigana_mask,
@@ -553,6 +556,7 @@ def execute_convert_plan(
         ocr_mode=plan.ocr_mode,
         detector_output=plan.detector_output,
         detector_mode=plan.detector_mode,
+        japanese_detector=plan.japanese_detector,
         detector_family_addon=plan.detector_family_addon,
         corrector_config=plan.corrector_config,
         model_id=plan.model_id,
@@ -596,6 +600,8 @@ def _validate_convert_request(request: ConvertRequest) -> None:
         raise ConvertArgumentError("--detector-output requires --engine llama-server")
     if request.detector_output is not None and request.ocr_mode != "default":
         raise ConvertArgumentError("--detector-output requires --ocr-mode default")
+    if request.japanese_detector and request.detector_output is None and request.corrector == "off":
+        raise ConvertArgumentError("--japanese-detector requires --detector-output or --corrector")
     if request.detector_mode != "default" and request.engine != "llama-server":
         raise ConvertArgumentError("--detector-mode requires --engine llama-server")
     if request.detector_mode != "default" and request.ocr_mode != "default":

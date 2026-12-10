@@ -55,6 +55,7 @@ class SmokeRequest:
     enable_furigana_mask: bool = False
     use_temp_ocr_image_files: bool = True
     no_detector: bool = False
+    japanese_detector: bool = field(default=False, kw_only=True)
     detector_mode: str = "default"
     detector_family_addon: bool = False
     corrector: str = "off"
@@ -152,6 +153,7 @@ def plan_smoke_request(
         use_temp_ocr_image_files=request.use_temp_ocr_image_files,
         detector_output=detector_output,
         detector_mode=request.detector_mode,
+        japanese_detector=request.japanese_detector,
         detector_family_addon=request.detector_family_addon,
         corrector=request.corrector,
         corrector_output=corrector_output,
@@ -222,6 +224,8 @@ def execute_smoke_plan(
 
 
 def _validate_smoke_request(request: SmokeRequest) -> None:
+    if request.japanese_detector and request.no_detector and request.corrector == "off":
+        raise SmokeArgumentError("--japanese-detector requires detector-enabled smoke validation")
     if request.detector_mode != "default" and request.no_detector and request.corrector == "off":
         raise SmokeArgumentError(
             f"--detector-mode {request.detector_mode} requires detector-enabled smoke validation; "

@@ -792,6 +792,7 @@ def convert_sup_to_srt(
     verbose: bool = True,
     progress_callback: Callable[[ConversionProgressEvent], None] | None = None,
     cancel_event: threading.Event | None = None,
+    japanese_detector: bool = False,
 ) -> ConversionResult:
     if not input_sup.exists():
         raise FileNotFoundError(f"Input SUP file not found: {input_sup}")
@@ -811,6 +812,8 @@ def convert_sup_to_srt(
     resolved_hf_device = resolve_hf_device(hf_device) if normalized_engine is OCREngine.HF else None
     resolved_paddle_runtime = paddle_runtime_overrides or PaddleOCRVLRuntimeOverrides()
     runtime_label = resolved_hf_device if resolved_hf_device is not None else resolved_paddle_runtime.profile
+    if japanese_detector and detector_output is None and corrector_config is None:
+        raise ValueError("Japanese detector requires detector output or correction")
     if detector_output is not None and normalized_engine is not OCREngine.LLAMA_SERVER:
         raise ValueError("detector output requires the llama-server engine")
     if detector_output is not None and normalized_ocr_mode != "default":
@@ -873,6 +876,7 @@ def convert_sup_to_srt(
             detector_output=detector_output,
             detector_mode=normalized_detector_mode,
             corrector_config=corrector_config,
+            japanese_detector=japanese_detector,
             detector_family_addon=detector_family_addon,
             max_items=max_items,
             enable_furigana_mask=enable_furigana_mask,
@@ -1182,6 +1186,7 @@ def _convert_sup_to_srt_default_with_detector(
     detector_output: Path | None,
     detector_mode: str,
     corrector_config: CorrectorConfig | None,
+    japanese_detector: bool,
     detector_family_addon: bool,
     max_items: int | None,
     enable_furigana_mask: bool,
@@ -1225,6 +1230,7 @@ def _convert_sup_to_srt_default_with_detector(
             detector_backend_config=backend_config,
             paddle_runtime_overrides=paddle_runtime_overrides,
             detector_mode=detector_mode,
+            japanese_detector=japanese_detector,
             verbose=verbose,
             cancel_event=cancel_event,
         )
@@ -1590,12 +1596,44 @@ def _build_hybrid_detector_records(
     *,
     detector_backend_config: OCRBackendConfig,
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
+    japanese_detector: bool,
     verbose: bool,
     cancel_event: threading.Event | None = None,
 ) -> list[HybridDetectorRecord]:
     if not prepared_inputs:
         return []
-    with cpt_flex_backend(profile=paddle_runtime_overrides.profile) as backend:
+    records = []
+    pending, pending_baselines = prepared_inputs, baseline_texts
+    if japanese_detector:
+        records, pending, pending_baselines = _screen_with_japanese_detector(
+            prepared_inputs, baseline_texts, paddle_runtime_overrides.profile, verbose, cancel_event
+        )
+    if pending:
+        _raise_if_conversion_cancelled(cancel_event, stage="Paddle 1.6 confirmation")
+        config = _build_paddle_backend_config(
+            base_config=replace(detector_backend_config, model_id=DETECTOR_GGUF_MODEL_ID),
+            role="ocr-compare",
+            overrides=paddle_runtime_overrides,
+        )
+        with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
+            options = _recognize_prepared_inputs(
+                pending, backend=backend, verbose=verbose, branch_label="detector-cross-version",
+                cancel_event=cancel_event,
+            )
+        for item, baseline, option in zip(pending, pending_baselines, options, strict=True):
+            if detector_comparison_key(baseline) != detector_comparison_key(option):
+                records.append(_detector_disagreement(item, baseline, option, kana_size=False))
+    return sorted(records, key=lambda record: record.index)
+
+
+def _screen_with_japanese_detector(
+    prepared_inputs: list[_PreparedOCRInput],
+    baseline_texts: list[str],
+    profile: str,
+    verbose: bool,
+    cancel_event: threading.Event | None,
+) -> tuple[list[HybridDetectorRecord], list[_PreparedOCRInput], list[str]]:
+    with cpt_flex_backend(profile=profile) as backend:
         cpt_texts = _recognize_prepared_inputs(
             prepared_inputs, backend=backend, verbose=verbose, branch_label="detector-cpt-flex",
             cancel_event=cancel_event,
@@ -1620,22 +1658,7 @@ def _build_hybrid_detector_records(
             "CPT-flex detector: agreement=%d kana_size=%d paddle_confirmation=%d",
             len(prepared_inputs) - len(records) - len(pending), len(records), len(pending),
         )
-    if pending:
-        _raise_if_conversion_cancelled(cancel_event, stage="Paddle 1.6 confirmation")
-        config = _build_paddle_backend_config(
-            base_config=replace(detector_backend_config, model_id=DETECTOR_GGUF_MODEL_ID),
-            role="ocr-compare",
-            overrides=paddle_runtime_overrides,
-        )
-        with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
-            options = _recognize_prepared_inputs(
-                pending, backend=backend, verbose=verbose, branch_label="detector-cross-version",
-                cancel_event=cancel_event,
-            )
-        for item, baseline, option in zip(pending, pending_baselines, options, strict=True):
-            if detector_comparison_key(baseline) != detector_comparison_key(option):
-                records.append(_detector_disagreement(item, baseline, option, kana_size=False))
-    return sorted(records, key=lambda record: record.index)
+    return records, pending, pending_baselines
 
 
 _KANA_SIZE = str.maketrans(
@@ -1675,12 +1698,14 @@ def _build_detector_surface_records(
     detector_backend_config: OCRBackendConfig,
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     detector_mode: str,
+    japanese_detector: bool,
     verbose: bool,
     cancel_event: threading.Event | None = None,
 ) -> list[HybridDetectorRecord]:
     detector_records = _build_hybrid_detector_records(
         prepared_inputs,
         baseline_texts,
+        japanese_detector=japanese_detector,
         detector_backend_config=detector_backend_config,
         paddle_runtime_overrides=paddle_runtime_overrides,
         verbose=verbose,

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.2] - 2026-12-10
+
+- Restores PaddleOCR-VL 1.8 and 1.6 comparison as the default for correction and detector manifests. Add `--japanese-detector` to use muscgab/manga-ocr-base-CPT-flex for Japanese subtitles.
+
 ## [0.6.1] - 2026-12-10
 
 - Makes muscgab/manga-ocr-base-CPT-flex the default detector alongside PaddleOCR-VL 1.8. Kana-size differences go directly to review, and PaddleOCR-VL 1.6 checks other disagreements. Run `uv sync` and rerun `istots setup` after upgrading to install the detector runtime and weights.
