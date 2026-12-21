@@ -8,6 +8,7 @@ import faulthandler
 import logging
 import multiprocessing
 import os
+import re
 from tempfile import TemporaryDirectory
 import traceback
 from dataclasses import dataclass, replace
@@ -37,7 +38,7 @@ from istots.detector import HybridDetectorRecord, detector_comparison_key, write
 from istots.device import resolve_hf_device
 from istots.furigana_mask import build_furigana_masks
 from istots.llama_runtime import DEFAULT_ROLE_PORTS, LlamaServerRole
-from istots.model_store import DEFAULT_MODEL_ID, DETECTOR_GGUF_MODEL_ID
+from istots.model_store import DEFAULT_MODEL_ID, DETECTOR_GGUF_MODEL_ID, RUBY_HF_MODEL_ID, ensure_local_model
 from istots.ocr.cpt_backend import cpt_flex_backend
 from istots.ocr import (
     LOCAL_PADDLE_CTX_SIZE,
@@ -54,6 +55,7 @@ from istots.sup_reader import iter_sup_window_frames, release_parser_predecode_w
 from istots.text_diff import DEFAULT_TEXT_DIFF_PROFILE, assess_difference
 
 logger = logging.getLogger(__name__)
+_RUBY_TAG = re.compile(r"</?(?:ruby|rt)(?=[\s/>])", re.IGNORECASE)
 TALL_SUBTITLE_RATIO_THRESHOLD = 2.0
 HF_FAST_MIN_PIXELS = 32768
 KANJI_FAMILY_MIN_COUNT = 2
@@ -939,42 +941,49 @@ def convert_sup_to_srt(
                 progress_started_at=started_at,
                 cancel_event=cancel_event,
             )
-            _raise_if_conversion_cancelled(cancel_event, stage="result assembly")
-            segments = [
-                segment
-                for item, text in zip(prepared_inputs, texts, strict=True)
-                if (segment := _build_window_text_segment(item, text)) is not None
-            ]
-            entries = _build_subtitle_entries(segments, srt_policy=srt_policy)
-            _raise_if_conversion_cancelled(cancel_event, stage="output write")
-            _emit_conversion_progress(
-                progress_callback,
-                started_at=started_at,
-                phase="write_started",
-                total_rows=len(prepared_inputs),
-                output_rows=len(entries),
+        if normalized_engine is OCREngine.HF:
+            backend_config = replace(backend_config, device=runtime_used)
+        _read_paddle_16(
+            _ruby_inputs(prepared_inputs, texts), texts,
+            backend_config=backend_config, overrides=resolved_paddle_runtime,
+            verbose=verbose, cancel_event=cancel_event,
+        )
+        _raise_if_conversion_cancelled(cancel_event, stage="result assembly")
+        segments = [
+            segment
+            for item, text in zip(prepared_inputs, texts, strict=True)
+            if (segment := _build_window_text_segment(item, text)) is not None
+        ]
+        entries = _build_subtitle_entries(segments, srt_policy=srt_policy)
+        _raise_if_conversion_cancelled(cancel_event, stage="output write")
+        _emit_conversion_progress(
+            progress_callback,
+            started_at=started_at,
+            phase="write_started",
+            total_rows=len(prepared_inputs),
+            output_rows=len(entries),
+        )
+        write_srt(entries, output_srt)
+        _emit_conversion_progress(
+            progress_callback,
+            started_at=started_at,
+            phase="finished",
+            total_rows=len(prepared_inputs),
+            output_rows=len(entries),
+        )
+        if verbose:
+            logger.info(
+                "conversion finished: processed=%d written=%d output=%s",
+                len(prepared_inputs),
+                len(entries),
+                output_srt,
             )
-            write_srt(entries, output_srt)
-            _emit_conversion_progress(
-                progress_callback,
-                started_at=started_at,
-                phase="finished",
-                total_rows=len(prepared_inputs),
-                output_rows=len(entries),
-            )
-            if verbose:
-                logger.info(
-                    "conversion finished: processed=%d written=%d output=%s",
-                    len(prepared_inputs),
-                    len(entries),
-                    output_srt,
-                )
-            return ConversionResult(
-                output_srt=output_srt,
-                processed_count=len(prepared_inputs),
-                written_count=len(entries),
-                device_used=runtime_used,
-            )
+        return ConversionResult(
+            output_srt=output_srt,
+            processed_count=len(prepared_inputs),
+            written_count=len(entries),
+            device_used=runtime_used,
+        )
 
 
 def _convert_sup_to_srt_fast(
@@ -1130,11 +1139,17 @@ def _convert_sup_to_srt_fast(
                 for item, text in zip(branch_inputs, branch_texts, strict=True):
                     recognized_by_index[item.index] = text
 
+        texts = [recognized_by_index[item.index] for item in prepared_inputs]
+        _read_paddle_16(
+            _ruby_inputs(prepared_inputs, texts), texts,
+            backend_config=replace(backend_config, device=active_hf_device),
+            overrides=paddle_runtime_overrides, verbose=verbose, cancel_event=cancel_event,
+        )
         _raise_if_conversion_cancelled(cancel_event, stage="result assembly")
         segments = [
             segment
-            for item in prepared_inputs
-            if (segment := _build_window_text_segment(item, recognized_by_index.get(item.index, ""))) is not None
+            for item, text in zip(prepared_inputs, texts, strict=True)
+            if (segment := _build_window_text_segment(item, text)) is not None
         ]
         entries = _build_subtitle_entries(segments, srt_policy=srt_policy)
         _raise_if_conversion_cancelled(cancel_event, stage="output write")
@@ -1224,9 +1239,17 @@ def _convert_sup_to_srt_default_with_detector(
             )
 
         _raise_if_conversion_cancelled(cancel_event, stage="detector preparation")
+        # Ruby rows are resolved in the shared 1.6 pass. Never send them to
+        # the wider 1.8 repeat or the family add-on for a second correction.
+        ruby_inputs = _ruby_inputs(prepared_inputs, baseline_texts)
+        ruby_indices = {item.index for item in ruby_inputs}
+        review_inputs = [item for item in prepared_inputs if item.index not in ruby_indices]
+        review_texts = [baseline_texts[item.index] for item in review_inputs]
         detector_records = _build_detector_surface_records(
-            prepared_inputs=prepared_inputs,
-            baseline_texts=baseline_texts,
+            prepared_inputs=review_inputs,
+            baseline_texts=review_texts,
+            ruby_inputs=ruby_inputs,
+            output_texts=baseline_texts,
             detector_backend_config=backend_config,
             paddle_runtime_overrides=paddle_runtime_overrides,
             detector_mode=detector_mode,
@@ -1236,8 +1259,8 @@ def _convert_sup_to_srt_default_with_detector(
         )
         if detector_family_addon:
             dominant_family, addon_records = _build_dominant_family_addon_records(
-                prepared_inputs=prepared_inputs,
-                baseline_texts=baseline_texts,
+                prepared_inputs=review_inputs,
+                baseline_texts=review_texts,
                 s1_detector_records=detector_records,
             )
             detector_records.extend(addon_records)
@@ -1590,39 +1613,83 @@ def _recognize_single_image(backend: Any, image: Image.Image) -> str:
     raise RuntimeError("OCR backend does not provide recognize() or recognize_batch().")
 
 
+def _ruby_inputs(
+    prepared_inputs: list[_PreparedOCRInput],
+    texts: list[str],
+) -> list[_PreparedOCRInput]:
+    return [item for item, text in zip(prepared_inputs, texts, strict=True) if _RUBY_TAG.search(text)]
+
+
+def _read_paddle_16(
+    ruby_inputs: list[_PreparedOCRInput],
+    output_texts: list[str],
+    *,
+    comparisons: list[_PreparedOCRInput] | None = None,
+    backend_config: OCRBackendConfig,
+    overrides: PaddleOCRVLRuntimeOverrides,
+    verbose: bool,
+    cancel_event: threading.Event | None,
+) -> list[str]:
+    """Replace tagged rows in place and return only the detector's comparison reads."""
+    pending = ruby_inputs + comparisons if comparisons else ruby_inputs
+    if not pending:
+        return []
+    if ruby_inputs and verbose:
+        logger.info("Paddle 1.6 ruby fallback: %d rows", len(ruby_inputs))
+    _raise_if_conversion_cancelled(cancel_event, stage="Paddle 1.6 confirmation")
+    if backend_config.engine is OCREngine.HF:
+        model_path = ensure_local_model(RUBY_HF_MODEL_ID)
+        if backend_config.model_id in (RUBY_HF_MODEL_ID, str(model_path)):
+            return []
+        config = replace(
+            backend_config, model_id=str(model_path), role="ocr-compare",
+        )
+    else:
+        config = _build_paddle_backend_config(
+            base_config=replace(backend_config, model_id=DETECTOR_GGUF_MODEL_ID),
+            role="ocr-compare",
+            overrides=overrides,
+        )
+    with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
+        reads = _recognize_prepared_inputs(
+            pending, backend=backend, verbose=verbose,
+            branch_label="detector-cross-version" if comparisons else "ruby-fallback",
+            cancel_event=cancel_event,
+        )
+    ruby_count = len(ruby_inputs)
+    for item, text in zip(ruby_inputs, reads[:ruby_count], strict=True):
+        if text.strip() and not _RUBY_TAG.search(text):
+            output_texts[item.index] = text
+        else:
+            logger.warning("Paddle 1.6 returned empty or tagged text for row %d, keeping 1.8", item.index)
+    return reads[ruby_count:]
+
+
 def _build_hybrid_detector_records(
     prepared_inputs: list[_PreparedOCRInput],
     baseline_texts: list[str],
     *,
+    ruby_inputs: list[_PreparedOCRInput],
+    output_texts: list[str],
     detector_backend_config: OCRBackendConfig,
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     japanese_detector: bool,
     verbose: bool,
     cancel_event: threading.Event | None = None,
 ) -> list[HybridDetectorRecord]:
-    if not prepared_inputs:
-        return []
     records = []
     pending, pending_baselines = prepared_inputs, baseline_texts
-    if japanese_detector:
+    if japanese_detector and prepared_inputs:
         records, pending, pending_baselines = _screen_with_japanese_detector(
             prepared_inputs, baseline_texts, paddle_runtime_overrides.profile, verbose, cancel_event
         )
-    if pending:
-        _raise_if_conversion_cancelled(cancel_event, stage="Paddle 1.6 confirmation")
-        config = _build_paddle_backend_config(
-            base_config=replace(detector_backend_config, model_id=DETECTOR_GGUF_MODEL_ID),
-            role="ocr-compare",
-            overrides=paddle_runtime_overrides,
-        )
-        with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
-            options = _recognize_prepared_inputs(
-                pending, backend=backend, verbose=verbose, branch_label="detector-cross-version",
-                cancel_event=cancel_event,
-            )
-        for item, baseline, option in zip(pending, pending_baselines, options, strict=True):
-            if detector_comparison_key(baseline) != detector_comparison_key(option):
-                records.append(_detector_disagreement(item, baseline, option, kana_size=False))
+    options = _read_paddle_16(
+        ruby_inputs, output_texts, comparisons=pending, backend_config=detector_backend_config,
+        overrides=paddle_runtime_overrides, verbose=verbose, cancel_event=cancel_event,
+    )
+    for item, baseline, option in zip(pending, pending_baselines, options, strict=True):
+        if detector_comparison_key(baseline) != detector_comparison_key(option):
+            records.append(_detector_disagreement(item, baseline, option, kana_size=False))
     return sorted(records, key=lambda record: record.index)
 
 
@@ -1695,6 +1762,8 @@ def _build_detector_surface_records(
     *,
     prepared_inputs: list[_PreparedOCRInput],
     baseline_texts: list[str],
+    ruby_inputs: list[_PreparedOCRInput],
+    output_texts: list[str],
     detector_backend_config: OCRBackendConfig,
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     detector_mode: str,
@@ -1705,6 +1774,8 @@ def _build_detector_surface_records(
     detector_records = _build_hybrid_detector_records(
         prepared_inputs,
         baseline_texts,
+        ruby_inputs=ruby_inputs,
+        output_texts=output_texts,
         japanese_detector=japanese_detector,
         detector_backend_config=detector_backend_config,
         paddle_runtime_overrides=paddle_runtime_overrides,

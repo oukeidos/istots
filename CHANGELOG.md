@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.3] - 2026-12-21
+
+- Sends the image before `OCR:` for both PaddleOCR-VL 1.8 and 1.6. Ruby-tagged subtitles use a single 1.6 retry shared with detection, even without a corrector. HF users should rerun `istots setup --with-hf-fallback` to cache the native 1.6 weights.
+
 ## [0.6.2] - 2026-12-10
 
 - Restores PaddleOCR-VL 1.8 and 1.6 comparison as the default for correction and detector manifests. Add `--japanese-detector` to use muscgab/manga-ocr-base-CPT-flex for Japanese subtitles.

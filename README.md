@@ -47,7 +47,7 @@ want to use.
 
 #### HF Fallback
 
-Install and prepare the Hugging Face OCR backend:
+Run these commands to install or update the Hugging Face OCR backend.
 
 ```bash
 uv sync --extra hf
@@ -102,18 +102,9 @@ Fast mode also works with `--engine hf`.
 
 ### Automatic Error Correction
 
-By default, the detector compares PaddleOCR-VL 1.8 and 1.6 on every unique subtitle image.
-Add `--japanese-detector` for Japanese tracks to compare PaddleOCR-VL 1.8
-with muscgab/manga-ocr-base-CPT-flex on each unique subtitle
-image, including vertical text. Agreement after ignoring whitespace and ASCII
-width skips review. A difference confined to small versus regular kana goes
-directly to the corrector with the alternate text from muscgab/manga-ocr-base-CPT-flex. For other
-differences, PaddleOCR-VL 1.6 reads the image and supplies the alternate only
-if it also disagrees with 1.8. The muscgab/manga-ocr-base-CPT-flex runtime uses CUDA when available and supports CPU
-inference (`--paddle-profile cpu` forces CPU).
-The SRT starts from the 1.8 read. Correction uses the original strings to locate edits.
-
-Choose a corrector to enable detection and selective correction:
+Choose a corrector to review subtitles flagged by the detector. The default
+detector compares PaddleOCR-VL 1.8 and 1.6. For Japanese tracks, add
+`--japanese-detector` to screen subtitles with CPT-flex.
 
 ```bash
 uv run istots input.sup output.srt --corrector qwen-local

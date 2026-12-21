@@ -1315,16 +1315,16 @@ def request_llama_server_ocr_response(
 ) -> LlamaServerOCRResponse:
     _raise_if_runtime_cancelled(cancel_event, stage="runtime OCR request")
     url = f"http://{spec.connect_host}:{spec.port}/v1/chat/completions"
+    image_part = {"type": "image_url", "image_url": {"url": image_to_data_url(image)}}
+    text_part = {"type": "text", "text": prompt_text}
+    image_first = spec.role != LlamaServerRole.CORRECTOR
     body: dict[str, Any] = {
         "model": "gpt-3.5-turbo",
         "max_tokens": max_new_tokens,
         "messages": [
             {
                 "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt_text},
-                    {"type": "image_url", "image_url": {"url": image_to_data_url(image)}},
-                ],
+                "content": [image_part, text_part] if image_first else [text_part, image_part],
             }
         ],
     }

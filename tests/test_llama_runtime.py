@@ -10,6 +10,7 @@ import pytest
 
 from istots.derived_assets import resolve_derived_mmproj_output_path
 from istots import llama_runtime
+from istots.ocr.fallback_policy import MAIN_OCR_LENGTH_FALLBACK_PROMPT
 
 
 @pytest.fixture(autouse=True)
@@ -1104,9 +1105,22 @@ def test_run_llama_server_launch_spec_doctor_reports_manager_lock_timeout_issue(
     assert "state_port=18080" in report.issues[0].message
 
 
-def test_request_llama_server_ocr_response_uses_connect_host(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "role, prompt, image_first",
+    [
+        ("ocr", "OCR:", True),
+        ("ocr-fast", "OCR:", True),
+        ("detector", "OCR:", True),
+        ("ocr-compare", "OCR:", True),
+        ("ocr-compare", MAIN_OCR_LENGTH_FALLBACK_PROMPT, True),
+        ("corrector", "Transcribe the subtitle.", False),
+    ],
+)
+def test_request_llama_server_ocr_response_uses_connect_host_and_role_order(
+    monkeypatch, role, prompt, image_first,
+) -> None:
     spec = llama_runtime.LlamaServerLaunchSpec(
-        role=llama_runtime.LlamaServerRole.OCR,
+        role=llama_runtime.LlamaServerRole(role),
         profile=llama_runtime.LlamaServerProfile.AUTO,
         binary_path=Path("/tmp/llama-server"),
         model_path=Path("/tmp/model.gguf"),
@@ -1136,6 +1150,10 @@ def test_request_llama_server_ocr_response_uses_connect_host(monkeypatch) -> Non
 
     def fake_urlopen(request, timeout=60):
         captured_urls.append(request.full_url)
+        content = json.loads(request.data)["messages"][0]["content"]
+        image, text = content if image_first else reversed(content)
+        assert image["type"] == "image_url"
+        assert text == {"type": "text", "text": prompt}
         return _FakeResponse()
 
     monkeypatch.setattr(llama_runtime.urllib.request, "urlopen", fake_urlopen)
@@ -1144,6 +1162,7 @@ def test_request_llama_server_ocr_response_uses_connect_host(monkeypatch) -> Non
         spec,
         llama_runtime.Image.new("RGB", (1, 1), "white"),
         max_new_tokens=8,
+        prompt_text=prompt,
     )
 
     assert captured_urls == ["http://127.0.0.1:18080/v1/chat/completions"]

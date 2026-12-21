@@ -745,7 +745,7 @@ def _add_setup_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--with-hf-fallback",
         action="store_true",
-        help="Also download the retained HF fallback model bundle.",
+        help="Also prepare native HF OCR (Paddle 1.8 and its 1.6 ruby fallback by default).",
     )
     parser.add_argument(
         "--model-id",

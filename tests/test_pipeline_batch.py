@@ -3309,7 +3309,7 @@ def test_cpt_routes_only_unresolved_images_to_paddle(monkeypatch, cpt_backend_st
 
     monkeypatch.setattr(pipeline, "_managed_ocr_backend", open_paddle)
     records = pipeline._build_hybrid_detector_records(
-        items, baselines, japanese_detector=True,
+        items, baselines, ruby_inputs=[], output_texts=baselines, japanese_detector=True,
         detector_backend_config=OCRBackendConfig(engine=OCREngine.LLAMA_SERVER, model_id="primary"),
         paddle_runtime_overrides=PaddleOCRVLRuntimeOverrides(), verbose=False,
     )
@@ -3318,3 +3318,127 @@ def test_cpt_routes_only_unresolved_images_to_paddle(monkeypatch, cpt_backend_st
     if include_confirmation:
         expected.append((3, "宇", "default_1.6"))
     assert [(r.index, r.option_text, r.alternate_source_kind) for r in records] == expected
+
+
+@pytest.mark.parametrize("engine", ["llama-server", "hf"])
+@pytest.mark.parametrize("mode", ["default", "fast"])
+def test_ruby_only_retries_unique_tagged_images_after_primary_close(monkeypatch, tmp_path, engine, mode):
+    source = tmp_path / "in.sup"
+    source.touch()
+    rows = [
+        _prepared_input(index=i, image=Image.new("L", (8, 32 if pixel == 2 else 8), pixel),
+                        start=timedelta(seconds=i), end=timedelta(seconds=i + 1))
+        for i, pixel in enumerate([0, 1, 2, 1])
+    ]
+    monkeypatch.setattr(pipeline, "_managed_prepared_ocr_inputs", lambda *a, **kw: nullcontext(rows))
+    monkeypatch.setattr(pipeline, "ensure_local_model", lambda model_id: tmp_path / model_id)
+    active = []
+    reads = []
+    opened = []
+
+    def create(config):
+        assert not active
+        active.append(config.role)
+        opened.append(config.role)
+        if config.role == "ocr-compare":
+            assert config.engine.value == engine
+            assert "1.6" in config.model_id
+            assert config.hf_min_pixels is None
+
+        def recognize(image):
+            pixel = image.getpixel((0, 0))
+            reads.append((config.role, pixel))
+            if config.role == "ocr-compare":
+                return {1: "first\nsecond", 2: "vertical"}[pixel]
+            return ["ruby <runtime>", "(<ruby>名<rt>first</rt></ruby>)second", "<RUBY lang='ja'>文"][pixel]
+
+        return SimpleNamespace(recognize=recognize, close=active.pop)
+
+    monkeypatch.setattr(pipeline, "create_ocr_backend", create)
+    output = tmp_path / "out.srt"
+    pipeline.convert_sup_to_srt(source, output, engine=engine, hf_device="cpu", ocr_mode=mode, verbose=False)
+    assert not active
+    assert opened.count("ocr-compare") == 1
+    assert reads[-2:] == [("ocr-compare", 1), ("ocr-compare", 2)]
+    assert len(reads) == 5
+    text = output.read_text(encoding="utf-8")
+    assert text.count("first\nsecond") == 2
+    assert "vertical" in text and "ruby <runtime>" in text and "<ruby" not in text.lower()
+
+
+@pytest.mark.parametrize("japanese", [False, True])
+@pytest.mark.parametrize("correct", [False, True])
+def test_ruby_reuses_detector_pass_and_bypasses_correction(monkeypatch, tmp_path, japanese, correct):
+    source = tmp_path / "in.sup"
+    source.touch()
+    rows = [
+        _prepared_input(index=i, image=Image.new("L", (8, 8), pixel),
+                        start=timedelta(seconds=i), end=timedelta(seconds=i + 1))
+        for i, pixel in enumerate([0, 1, 2, 1])
+    ]
+    monkeypatch.setattr(pipeline, "_managed_prepared_ocr_inputs", lambda *a, **kw: nullcontext(rows))
+    reads = {}
+    primary = ["same", "<ruby>名<rt>foo</rt></ruby>", "before"]
+
+    def backend(role):
+        assert role not in reads
+        reads[role] = []
+
+        def recognize(image):
+            pixel = image.getpixel((0, 0))
+            reads[role].append(pixel)
+            if role in ("ocr", "detector"):
+                return primary[pixel]
+            return ["same", "recovered", "after"][pixel]
+
+        return SimpleNamespace(recognize=recognize)
+
+    monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: backend(config.role))
+    monkeypatch.setattr(pipeline, "cpt_flex_backend", lambda **kw: nullcontext(backend("cpt")))
+    corrected = []
+
+    def correct_reads(**kw):
+        corrected.extend(r.index for r in kw["detector_records"])
+        return []
+
+    monkeypatch.setattr(pipeline, "_apply_conservative_corrections", correct_reads)
+    output = tmp_path / "out.srt"
+    manifest = tmp_path / "manifest.jsonl"
+    result = pipeline.convert_sup_to_srt(
+        source, output, engine="llama-server", detector_output=manifest,
+        japanese_detector=japanese, detector_mode="wider", detector_family_addon=True,
+        corrector_config=CorrectorConfig(mode=CorrectorMode.GEMINI) if correct else None,
+        verbose=False,
+    )
+    assert result.detector_record_count == 1
+    assert json.loads(manifest.read_text(encoding="utf-8"))["index"] == 2
+    assert corrected == ([2] if correct else [])
+    assert reads["ocr"] == [0, 1, 2]
+    assert sorted(reads["ocr-compare"]) == ([1, 2] if japanese else [0, 1, 2])
+    assert reads["detector"] == [0, 2]
+    assert reads.get("cpt") == ([0, 2] if japanese else None)
+    text = output.read_text(encoding="utf-8")
+    assert text.count("recovered") == 2 and "<ruby" not in text
+
+
+@pytest.mark.parametrize("retry", ["", "   ", "<ruby>again</ruby>"])
+def test_ruby_retry_cannot_erase_the_subtitle_or_loop(monkeypatch, caplog, retry):
+    image = Image.new("L", (8, 8))
+    rows = [_prepared_input(index=0, image=image)]
+    original = "before<rt>possible reading</rt>"
+    texts = [original]
+    calls = []
+
+    def recognize(image):
+        calls.append(image)
+        return retry
+
+    monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: SimpleNamespace(recognize=recognize))
+    pipeline._read_paddle_16(
+        pipeline._ruby_inputs(rows, texts), texts,
+        backend_config=OCRBackendConfig(engine=OCREngine.LLAMA_SERVER),
+        overrides=PaddleOCRVLRuntimeOverrides(), verbose=False, cancel_event=None,
+    )
+    assert calls == [image]
+    assert texts == [original]
+    assert "keeping 1.8" in caplog.text

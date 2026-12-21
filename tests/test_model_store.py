@@ -88,6 +88,7 @@ def test_setup_default_runtime_assets_downloads_and_materializes_without_hf_by_d
 
 def test_setup_default_runtime_assets_optionally_downloads_hf_fallback(
     monkeypatch,
+    cpt_downloads,
     tmp_path: Path,
 ) -> None:
     hf_dir = tmp_path / "hf_model"
@@ -132,6 +133,10 @@ def test_setup_default_runtime_assets_optionally_downloads_hf_fallback(
     )
 
     assert artifacts.hf_model_dir == hf_dir
+    assert cpt_downloads == [
+        dict(bundle=model_store.RUBY_HF_MODEL_BUNDLE, force=True, cancel_callback=None),
+        dict(bundle=model_store.CPT_FLEX_BUNDLE, force=True, cancel_callback=None),
+    ]
     assert calls["download_model"] == {
         "model_id": model_store.DEFAULT_MODEL_ID,
         "models_dir": None,

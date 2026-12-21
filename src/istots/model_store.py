@@ -9,6 +9,7 @@ from istots.derived_assets import resolve_derived_mmproj_output_path
 from istots.runtime_diagnostics import append_runtime_diagnostic_event
 
 DEFAULT_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.8"
+RUBY_HF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.6"
 DEFAULT_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.8-GGUF"
 DEFAULT_GGUF_FILENAME = "PaddleOCR-VL-1.8-GGUF.gguf"
 DEFAULT_GGUF_MMPROJ_FILENAME = "PaddleOCR-VL-1.8-GGUF-mmproj.gguf"
@@ -62,6 +63,31 @@ DEFAULT_HF_MODEL_BUNDLE = PinnedSnapshotBundle(
         "tokenizer.json": "c8a215a59183d0d0781adc33bacd3ce6162716f7fd568fb30234a74d69803a7d",
         "tokenizer.model": "34ef7db83df785924fb83d7b887b6e822a031c56e15cff40aaf9b982988180df",
         "tokenizer_config.json": "60a639c9e6933f4b4f14fa53a57bc15eb3d14ea6909637577582c27975d37c23",
+    },
+)
+RUBY_HF_MODEL_BUNDLE = PinnedSnapshotBundle(
+    repo_id=RUBY_HF_MODEL_ID,
+    revision="c5630abae1d940eafe0697512a0325494b02ab42",
+    file_hashes={
+        ".gitattributes": "34448b82c17d60fec9b65b1f093c115ddbaadc04beb1b0140b6bfed2e012a930",
+        "LICENSE": "b8c4d7deccd236af023af1c88c4d4e8f0fc2f41914e0fb23a3ec9678fb5a8456",
+        "README.md": "d6c5b77a660577f6e18021defccd835bdc93a8c6538f5a479d597f3e94288abf",
+        "added_tokens.json": "f59f889088e0fe21c523e7cf121bb6dca3b0bb148cb7159fbb4572c74dfc5644",
+        "chat_template.jinja": "2f27812dab7f333e471884e0c803d807f11953d5453140dfb1aaba234f872bc8",
+        "config.json": "ce7f4565f8b1db78532ad5d1b9ebe55c2139d49bd4cb04778b580a08a598f171",
+        "configuration_paddleocr_vl.py": "753dd93654c3a9c8c85a3eaee1e3092dd12591b0f2dce0305e1abfb7a41ff160",
+        "generation_config.json": "a6701d78ab3b4d972307cdec3b69d4c13f46e0d5140514f50ab7d84259324b94",
+        "image_processing_paddleocr_vl.py": "a4fa521b9cb16e207f94b7f2d16427771776dfc634420d319fc4916ee58049ec",
+        "inference.yml": "1587aece2d6442366efce34161d5f7d5f67f09ebfbf043168e5fade892c2780e",
+        "model.safetensors": "85a479d506a11e724e7285d395c551be69f41dbc16b6342d3cacfb189aed71db",
+        "modeling_paddleocr_vl.py": "c5013dff57ca8b87dc1de64d0fd839a44313de09d230a4fb2d08289d2cad5111",
+        "preprocessor_config.json": "111872ab1e8bb7fd040ac5087bfced7ab8f011f02139b088cba294964c3b1d0e",
+        "processing_paddleocr_vl.py": "e29cb1e5f275f2bd3ce051bd5c9983a33894e693b2823a0e13d4c07c8c4f9e13",
+        "processor_config.json": "1568858960a9760c54431dae693a6152e601ff55cdf6d2eab97a4a99958faea0",
+        "special_tokens_map.json": "d3a125c03103deb2acaf7730791bdbbf196f620e5a2213b664511ff9b4b25bab",
+        "tokenizer.json": "c8a215a59183d0d0781adc33bacd3ce6162716f7fd568fb30234a74d69803a7d",
+        "tokenizer.model": "34ef7db83df785924fb83d7b887b6e822a031c56e15cff40aaf9b982988180df",
+        "tokenizer_config.json": "1f979337347cc0cb72a6282d8a23ed183539aa81a87a906f022aee2bab83c7c5",
     },
 )
 DEFAULT_GGUF_RUNTIME_BUNDLE = PinnedSnapshotBundle(
@@ -131,6 +157,7 @@ def _bundle_for(model_id: str) -> PinnedSnapshotBundle | None:
             bundle
             for bundle in (
                 DEFAULT_HF_MODEL_BUNDLE,
+                RUBY_HF_MODEL_BUNDLE,
                 DEFAULT_GGUF_RUNTIME_BUNDLE,
                 DETECTOR_GGUF_BUNDLE,
                 CPT_FLEX_BUNDLE,
@@ -147,7 +174,7 @@ def _setup_command(model_id: str) -> str:
         return "istots setup"
     if model_id == DEFAULT_QWEN_CORRECTOR_MODEL_ID:
         return "istots setup --with-qwen-corrector"
-    if model_id == DEFAULT_MODEL_ID:
+    if model_id in (DEFAULT_MODEL_ID, RUBY_HF_MODEL_ID):
         return "istots setup --with-hf-fallback"
     return f"istots setup --with-hf-fallback --model-id {model_id}"
 
@@ -267,9 +294,11 @@ def download_model(
     force: bool = False,
     cancel_callback: Callable[[], None] | None = None,
 ) -> Path:
-    if is_default_pinned_hf_model(model_id):
+    if model_id in (DEFAULT_MODEL_ID, RUBY_HF_MODEL_ID):
         return _download_pinned_bundle(
-            bundle=DEFAULT_HF_MODEL_BUNDLE, force=force, cancel_callback=cancel_callback
+            bundle=DEFAULT_HF_MODEL_BUNDLE if model_id == DEFAULT_MODEL_ID else RUBY_HF_MODEL_BUNDLE,
+            force=force,
+            cancel_callback=cancel_callback,
         )[0]
     return _download_snapshot(
         repo_id=model_id, force=force, cancel_callback=cancel_callback
@@ -432,6 +461,10 @@ def setup_default_runtime_assets(
                 force=force,
                 cancel_callback=cancel_callback,
             )
+            if is_default_pinned_hf_model(hf_model_id):
+                _download_pinned_bundle(
+                    bundle=RUBY_HF_MODEL_BUNDLE, force=force, cancel_callback=cancel_callback
+                )
             append_runtime_diagnostic_event(
                 "setup_assets_hf_complete",
                 hf_model_dir=hf_model_dir,
