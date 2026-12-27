@@ -40,6 +40,7 @@ class ConvertProgressSnapshot:
     fraction: float
     elapsed_sec: float
     eta_sec: float | None
+    ocr_fraction: float | None = None
 
 
 @dataclass
@@ -155,13 +156,16 @@ class ConvertProgressEstimator:
             fraction = 0.0
         else:
             fraction = min(0.99, max(0.01, elapsed_sec / max(elapsed_sec + remaining_sec, 0.001)))
+        # OCR row coverage is distinct from the time-based whole-job estimate.
+        processed_rows = sum(branch.processed_rows for branch in self._branches.values())
         return ConvertProgressSnapshot(
             phase=self._phase,
             headline=self._headline(),
-            detail=self._detail(),
+            detail=self._detail(processed_rows),
             fraction=fraction,
             elapsed_sec=elapsed_sec,
             eta_sec=remaining_sec,
+            ocr_fraction=processed_rows / self._total_rows if self._total_rows else None,
         )
 
     def _current_elapsed_sec(self, *, now_monotonic: float | None = None) -> float:
@@ -185,9 +189,8 @@ class ConvertProgressEstimator:
             return "Write"
         return "Run"
 
-    def _detail(self) -> str:
+    def _detail(self, processed_rows: int) -> str:
         if self._phase.startswith("ocr") or self._phase.startswith("backend") or self._phase.startswith("write"):
-            processed_rows = sum(branch.processed_rows for branch in self._branches.values())
             total_rows = self._known_total_rows()
             if total_rows > 0:
                 return f"{processed_rows}/{total_rows}"

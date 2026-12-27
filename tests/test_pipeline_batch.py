@@ -2310,11 +2310,13 @@ def test_convert_sup_to_srt_applies_local_conservative_correction(monkeypatch, t
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
     monkeypatch.setattr(pipeline, "write_srt", fake_write_srt)
 
+    events = []
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
         output_srt=output_srt,
         engine=OCREngine.LLAMA_SERVER,
         paddle_runtime_overrides=PaddleOCRVLRuntimeOverrides(profile="cpu"),
+        progress_callback=events.append,
         corrector_config=CorrectorConfig(
             mode=CorrectorMode.QWEN_LOCAL,
             output_path=corrector_output,
@@ -2328,6 +2330,11 @@ def test_convert_sup_to_srt_applies_local_conservative_correction(monkeypatch, t
 
     manifest = [json.loads(line) for line in corrector_output.read_text(encoding="utf-8").splitlines() if line.strip()]
 
+    assert [event.phase for event in events] == [
+        "prepare_started", "prepare_completed", "backend_loading", "backend_ready",
+        "ocr_started", "ocr_progress", "detecting", "correcting", "write_started", "finished",
+    ]
+    assert events[-1].output_rows == 1
     assert result.detector_record_count == 1
     assert result.correction_record_count == 1
     assert result.correction_applied_count == 1

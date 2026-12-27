@@ -885,6 +885,8 @@ def convert_sup_to_srt(
             use_temp_ocr_image_files=use_temp_ocr_image_files,
             srt_policy=srt_policy,
             verbose=verbose,
+            progress_callback=progress_callback,
+            progress_started_at=started_at,
             cancel_event=cancel_event,
         )
 
@@ -1208,6 +1210,8 @@ def _convert_sup_to_srt_default_with_detector(
     use_temp_ocr_image_files: bool | None,
     srt_policy: str,
     verbose: bool,
+    progress_callback: Callable[[ConversionProgressEvent], None] | None,
+    progress_started_at: float,
     cancel_event: threading.Event | None,
 ) -> ConversionResult:
     _raise_if_conversion_cancelled(cancel_event, stage="prepared-input collection")
@@ -1219,6 +1223,18 @@ def _convert_sup_to_srt_default_with_detector(
         verbose=verbose,
         cancel_event=cancel_event,
     ) as prepared_inputs:
+        def report(phase: str, *, output_rows: int | None = None) -> None:
+            _emit_conversion_progress(
+                progress_callback,
+                started_at=progress_started_at,
+                phase=phase,
+                total_rows=len(prepared_inputs),
+                branch_label="default" if phase.startswith("backend") else None,
+                output_rows=output_rows,
+            )
+
+        report("prepare_completed")
+        report("backend_loading")
         with _managed_ocr_backend(
             _build_paddle_backend_config(
                 base_config=backend_config,
@@ -1228,6 +1244,7 @@ def _convert_sup_to_srt_default_with_detector(
             allow_hf_auto_cpu_fallback=False,
             verbose=verbose,
         ) as (baseline_backend, _):
+            report("backend_ready")
             if verbose:
                 _log_runtime_selection(engine=backend_config.engine, runtime_used=runtime_label)
             baseline_texts = _recognize_prepared_inputs(
@@ -1235,10 +1252,13 @@ def _convert_sup_to_srt_default_with_detector(
                 backend=baseline_backend,
                 verbose=verbose,
                 branch_label="default",
+                progress_callback=progress_callback,
+                progress_started_at=progress_started_at,
                 cancel_event=cancel_event,
             )
 
         _raise_if_conversion_cancelled(cancel_event, stage="detector preparation")
+        report("detecting")
         # Ruby rows are resolved in the shared 1.6 pass. Never send them to
         # the wider 1.8 repeat or the family add-on for a second correction.
         ruby_inputs = _ruby_inputs(prepared_inputs, baseline_texts)
@@ -1280,6 +1300,7 @@ def _convert_sup_to_srt_default_with_detector(
         final_texts = list(baseline_texts)
         if corrector_config is not None:
             _raise_if_conversion_cancelled(cancel_event, stage="correction")
+            report("correcting")
             correction_records = _apply_conservative_corrections(
                 prepared_inputs=prepared_inputs,
                 detector_records=detector_records,
@@ -1300,7 +1321,9 @@ def _convert_sup_to_srt_default_with_detector(
         ]
         entries = _build_subtitle_entries(segments, srt_policy=srt_policy)
         _raise_if_conversion_cancelled(cancel_event, stage="output write")
+        report("write_started", output_rows=len(entries))
         write_srt(entries, output_srt)
+        report("finished", output_rows=len(entries))
         correction_fallback_count = sum(
             1 for record in correction_records if record.corrector_status == "fallback_baseline"
         )

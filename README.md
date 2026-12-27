@@ -4,6 +4,29 @@
 It can select likely OCR errors for correction with local Qwen4 or cloud
 Gemini, and mask Japanese furigana before recognition.
 
+## Desktop Preview
+
+![IStoTS desktop file picker](docs/images/desktop.png)
+
+The optional desktop app converts one SUP file at a time. Follow the
+[CLI setup](#cli-from-source) below to prepare the runtime and local models.
+From the product checkout, launch the app with the GUI extra.
+
+```bash
+uv run --extra gui istots-gui
+```
+
+Drop a SUP file on the window, click **+**, or press **Ctrl+O**. Select
+**Save as** to change the suggested SRT path, then choose **Convert**.
+Existing files get a numbered alternative. During OCR the ring shows the
+fraction of rows read. Cancellation takes effect at a processing checkpoint.
+
+Use the bottom menu to switch between Standard and Fast OCR. The gear
+opens session settings for the engine, correction, Japanese subtitles,
+overlapping cues and appearance. Local OCR is the default. Gemini requires
+CLI credentials and asks for confirmation before sending images to Google.
+For the Hugging Face engine, launch with both `--extra gui` and `--extra hf`.
+
 ## CLI From Source
 
 The CLI provides OCR, error detection, local and cloud correction, furigana

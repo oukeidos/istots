@@ -17,12 +17,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+gui = [
+    "PySide6-Essentials>=6.8.0",
+]
 hf = [
     "transformers>=5.0.0",
 ]
 
 [project.scripts]
 istots = "istots.cli:main"
+
+[project.gui-scripts]
+istots-gui = "istots.gui:main"
 
 [dependency-groups]
 dev = [

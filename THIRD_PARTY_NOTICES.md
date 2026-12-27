@@ -6,7 +6,7 @@ model artifacts, host runtimes, and remote services that may be used with the
 current `istots` product surface.
 
 The exact third-party set varies by operating system, Python version,
-architecture, and whether the optional `hf` extra is installed.
+architecture, and whether the optional `hf` or `gui` extras are installed.
 
 ## Notice Basis
 
@@ -14,7 +14,7 @@ This notice reflects the current repository state based on:
 
 - `pyproject.toml`
 - `uv.lock`
-- the `istots` source tree after desktop GUI retirement
+- the `istots` source tree
 
 ## First-Party Software
 
@@ -33,6 +33,13 @@ This notice reflects the current repository state based on:
 | `Pillow` | `12.1.1` | `MIT-CMU` | Handles image decoding, rendering, and OCR image transport. |
 | `torch` | `2.10.0` | `BSD-3-Clause` | Runs muscgab/manga-ocr-base-CPT-flex detection and the optional Hugging Face OCR backend. |
 | `safetensors` | `0.7.0` | Apache 2.0 | Loads muscgab/manga-ocr-base-CPT-flex weights. |
+
+### Optional `gui` Extra
+
+| Package | Locked Version | License | Purpose |
+| --- | --- | --- | --- |
+| `PySide6-Essentials` | `6.12.1` | `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only` | Qt widgets, graphics and file dialogs for the desktop preview. |
+| `shiboken6` | `6.12.1` | `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only` | Python binding support installed by PySide6-Essentials. |
 
 ### Optional `hf` Extra
 
@@ -162,7 +169,7 @@ locally when the relevant setup flows are used.
 - Preserve upstream license and notice files for the Python dependencies and model artifacts you redistribute.
 - Include notices for optional HF, CUDA, and NVIDIA packages when they are bundled.
 - A separately bundled llama-server binary requires notices for that exact upstream build.
-- Historical GUI releases retain their own notices; this document describes the current CLI source.
+- Historical GUI releases retain their own notices. The current preview uses the optional Qt packages listed above.
 - Refresh this notice when dependencies, model sources, or bundled runtimes change.
 
 ## muscgab/manga-ocr-base-CPT-flex detector
