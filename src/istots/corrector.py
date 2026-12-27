@@ -178,9 +178,6 @@ def request_gemini_correction(
         raise GeminiConfigurationError(str(exc)) from exc
 
     prompt, prompt_style = corrector_prompt_for_shape(config, shape)
-    temperature = config.temperature
-    if temperature is None and config.gemini_model != DEFAULT_GEMINI_MODEL:
-        temperature = 1.0
     payload = _request_gemini_one(
         api_key=api_key,
         api_base=config.api_base,
@@ -189,7 +186,7 @@ def request_gemini_correction(
         image=image,
         thinking_level=config.thinking_level,
         media_resolution=config.media_resolution,
-        temperature=temperature,
+        temperature=config.temperature,
         cache_dir=config.cache_dir,
         max_attempts=config.max_attempts,
         retry_initial_sleep=config.retry_initial_sleep,

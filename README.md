@@ -4,71 +4,48 @@
 It can select likely OCR errors for correction with local Qwen4 or cloud
 Gemini, and mask Japanese furigana before recognition.
 
-## Desktop Preview
-
 ![IStoTS desktop file picker](docs/images/desktop.png)
 
-The optional desktop app converts one SUP file at a time. Follow the
-[CLI setup](#cli-from-source) below to prepare the runtime and local models.
-From the product checkout, launch the app with the GUI extra.
+## Installation from Source
+
+Install Python 3.11 or newer and `uv`. For the default OCR engine, install
+[`llama-server`](https://github.com/ggml-org/llama.cpp) and add it to your
+`PATH` or set `ISTOTS_LLAMA_SERVER_PATH` to the executable.
+
+Run these commands in a terminal before using the GUI or CLI. The final
+step downloads and verifies the OCR models that both use.
+
+```bash
+git clone https://github.com/oukeidos/istots.git
+cd istots
+uv sync
+uv run istots setup
+```
+
+## Basic Conversion
+
+### Desktop GUI
 
 ```bash
 uv run --extra gui istots-gui
 ```
 
-Drop a SUP file on the window, click **+**, or press **Ctrl+O**. Select
-**Save as** to change the suggested SRT path, then choose **Convert**.
-Existing files get a numbered alternative. During OCR the ring shows the
-fraction of rows read. Cancellation takes effect at a processing checkpoint.
+Drop a SUP file onto the window or click **+**. Use **Save as** to change
+the suggested SRT path, then click **Convert**. Use the gear to change
+OCR, correction or output settings.
 
-Use the bottom menu to switch between Standard and Fast OCR. The gear
-opens session settings for the engine, correction, Japanese subtitles,
-overlapping cues and appearance. Local OCR is the default. Gemini requires
-CLI credentials and asks for confirmation before sending images to Google.
-For the Hugging Face engine, launch with both `--extra gui` and `--extra hf`.
-
-## CLI From Source
-
-The CLI provides OCR, error detection, local and cloud correction, furigana
-masking, and runtime diagnostics.
-
-### Requirements
-
-Clone the repository:
+### Command Line
 
 ```bash
-git clone https://github.com/oukeidos/istots.git
-cd istots
+uv run istots input.sup output.srt
 ```
 
-Install Python 3.11 or newer, `uv`, and a working `llama-server` binary.
-The CLI finds the binary through `--llama-server-path`,
-`ISTOTS_LLAMA_SERVER_PATH`, `PATH`, or a local fallback path, in that order.
-For runtime installation, see the [llama.cpp documentation](https://github.com/ggml-org/llama.cpp).
+Both interfaces use local OCR by default. See [Optional Setup](#optional-setup)
+for other engines and automatic correction.
 
-### Install Python Dependencies
+## Optional Setup
 
-```bash
-uv sync
-```
-
-### Prepare the Default Runtime
-
-```bash
-uv run istots setup
-```
-
-When upgrading from 0.6.0 to 0.6.1, run both commands above to install the
-muscgab/manga-ocr-base-CPT-flex runtime and its 444 MB of weights. Setup verifies the pinned model
-files, including both Paddle GGUF models and their vision projectors, and
-creates a separate 1.8 projector for fast OCR.
-
-### Optional Setup
-
-Skip this section for basic OCR. Configure only the additional features you
-want to use.
-
-#### HF Fallback
+### HF Fallback
 
 Run these commands to install or update the Hugging Face OCR backend.
 
@@ -77,10 +54,12 @@ uv sync --extra hf
 uv run istots setup --with-hf-fallback
 ```
 
-Use `--engine hf` to run OCR without `llama-server`. Error detection and
-correction require the `llama-server` backend.
+To run OCR without `llama-server`, pass `--engine hf` on the CLI or launch
+the GUI with `uv run --extra gui --extra hf istots-gui` and select the
+Hugging Face engine in **Settings**. Error detection and correction require
+the `llama-server` backend.
 
-#### Local Qwen Corrector
+### Local Qwen Corrector
 
 ```bash
 uv run istots setup --with-qwen-corrector
@@ -92,22 +71,14 @@ Local correction requires sufficient RAM or VRAM.
 Custom model IDs or filenames are supported, but their revisions and file
 hashes are managed by the user.
 
-#### Gemini Cloud Corrector
+### Gemini Cloud Corrector
 
-Store a Gemini API key for cloud correction:
+Store a Gemini API key for cloud correction. The GUI asks for confirmation
+before sending selected subtitle images to Google.
 
 ```bash
 uv run istots auth gemini set
 ```
-
-### Basic Conversion
-
-```bash
-uv run istots input.sup output.srt
-```
-
-This uses the default `llama-server` OCR backend. Detection, correction and
-furigana masking are optional. Add `--engine hf` to use the HF backend.
 
 ## Core Features
 
@@ -213,6 +184,8 @@ uv run istots materialize-mmproj --help
 
 ### `convert` and `smoke`
 
+- `--llama-server-path` overrides `ISTOTS_LLAMA_SERVER_PATH`, `PATH` and
+  the local fallback path for the current command.
 - `--qwen-no-mmproj-offload`: disable GPU offloading of the Qwen vision
   projector when it causes runtime instability. This may reduce performance.
 - `--srt-policy`: use `safe` for conservative subtitle output or `overlap` to
@@ -223,13 +196,17 @@ uv run istots materialize-mmproj --help
 - `status`: check whether usable credentials are available.
 - `delete`: remove the Gemini key stored in the local keyring.
 
-## Model Storage (CLI)
+## Model Storage
 
 Models use the Hugging Face cache, configured through `HF_HUB_CACHE`,
-`HF_HOME` or `XDG_CACHE_HOME`. Setup downloads and verifies default bundles;
-conversion uses installed files offline. `--force` downloads selected files
-again without deleting other cached models. Explicit local model paths are
-also supported.
+`HF_HOME` or `XDG_CACHE_HOME`. Setup verifies both Paddle GGUF models and
+their vision projectors, then creates a separate 1.8 projector for fast OCR.
+Conversion uses the cached models offline. `--force` downloads selected
+files again without deleting other cached models. Explicit local model
+paths are also supported.
+
+When upgrading from 0.6.0 to 0.6.1, run `uv sync` and `uv run istots setup`
+to install the muscgab/manga-ocr-base-CPT-flex runtime and its 444 MB of weights.
 
 Generated projectors use a separate cache configured through
 `ISTOTS_DERIVED_MMPROJ_DIR`. Original model files are not modified.

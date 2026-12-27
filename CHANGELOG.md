@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## [0.7.0] - 2026-12-27
 
-- Adds an optional single-file desktop preview with drag and drop, local OCR,
-  correction settings, progress and cancellation. Launch with
-  `uv run --extra gui istots-gui` after CLI setup.
+- Adds an optional desktop app with drag-and-drop SUP to SRT conversion, progress tracking and cancellation.
+- Lets you configure OCR, error correction and SRT output in the GUI.
+- Uses the selected Gemini model's default temperature unless explicitly set.
+- Moves shared setup instructions ahead of GUI and CLI usage in the README.
 
 ## [0.6.3] - 2026-12-21
 

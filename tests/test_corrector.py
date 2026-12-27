@@ -104,6 +104,28 @@ def test_request_gemini_one_once_sends_inline_image_part(monkeypatch) -> None:
     assert payload["text"] == "ok"
 
 
+@pytest.mark.parametrize("model", [corrector.DEFAULT_GEMINI_MODEL, "gemini-test"])
+def test_selecting_gemini_model_does_not_set_temperature(monkeypatch, model) -> None:
+    requests = []
+
+    def fake_urlopen(request, timeout):
+        requests.append(json.loads(request.data))
+        return io.BytesIO(b'{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}')
+
+    monkeypatch.setattr(corrector, "require_gemini_api_key", lambda env: ("test-key", None))
+    monkeypatch.setattr(corrector.urllib.request, "urlopen", fake_urlopen)
+
+    corrector.request_gemini_correction(
+        config=CorrectorConfig(mode=CorrectorMode.GEMINI, gemini_model=model),
+        image=Image.new("RGB", (2, 3), "white"),
+        shape="wide",
+    )
+
+    assert len(requests) == 1
+    assert "temperature" not in requests[0]["generationConfig"]
+    assert requests[0]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
+
+
 def test_request_gemini_one_once_caps_retry_after_hint(monkeypatch) -> None:
     def fake_urlopen(request, timeout):
         raise urllib.error.HTTPError(
