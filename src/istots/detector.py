@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -41,5 +42,9 @@ class HybridDetectorRecord:
     family_agreement_rows: int | None = None
 
 
-def write_hybrid_detector_records(path: Path, records: list[HybridDetectorRecord]) -> None:
-    atomic_write_jsonl(path, (asdict(record) for record in records), ensure_ascii=False)
+def write_hybrid_detector_records(
+    path: Path, records: list[HybridDetectorRecord], *, overwrite: bool = False, batch: ExitStack | None = None,
+) -> None:
+    atomic_write_jsonl(
+        path, (asdict(record) for record in records), ensure_ascii=False, overwrite=overwrite, batch=batch,
+    )

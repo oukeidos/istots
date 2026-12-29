@@ -61,9 +61,8 @@ def overlaps_ambiguity(
         if start in diff_points:
             return True
         return any(range_start <= start < range_end for range_start, range_end in diff_ranges)
-    if any(max(start, range_start) < min(end, range_end) for range_start, range_end in diff_ranges):
-        return True
-    return any(start <= point <= end for point in diff_points)
+    # A replacement or deletion must not consume characters both OCR readings agree on.
+    return any(range_start <= start and end <= range_end for range_start, range_end in diff_ranges)
 
 
 def build_focus_context(baseline: str, option: str) -> tuple[AnchorRow, ...]:

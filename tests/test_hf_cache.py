@@ -12,7 +12,7 @@ import huggingface_hub
 import pytest
 from huggingface_hub import constants
 
-from istots import model_store
+from istots import llama_runtime, model_store
 from istots.derived_assets import resolve_derived_mmproj_output_path
 
 
@@ -61,6 +61,57 @@ def test_incomplete_snapshot_is_not_ready(cached_bundle):
     (snapshot / model_store.DEFAULT_GGUF_MMPROJ_FILENAME).unlink()
     with pytest.raises(RuntimeError, match="incomplete.*istots setup"):
         model_store.resolve_local_model_path(bundle.repo_id)
+
+
+def _cache_custom_gguf(tmp_path):
+    repo = tmp_path / "hub" / "models--org--paddle-gguf"
+    custom = repo / "snapshots" / ("c" * 40)
+    custom.mkdir(parents=True)
+    (repo / "refs").mkdir()
+    (repo / "refs" / "main").write_text(custom.name, encoding="utf-8")
+    (custom / model_store.DEFAULT_GGUF_FILENAME).write_bytes(b"custom")
+    return custom
+
+
+def test_custom_gguf_selection_with_default_and_comparison_cached(cached_bundle, monkeypatch, tmp_path):
+    _, default = cached_bundle
+    model_id = "org/paddle-gguf"
+    custom = _cache_custom_gguf(tmp_path)
+    (custom / model_store.DEFAULT_GGUF_MMPROJ_FILENAME).write_bytes(b"custom projector")
+    compare = model_store.DETECTOR_GGUF_BUNDLE
+    compare_repo = tmp_path / "hub" / ("models--" + compare.repo_id.replace("/", "--"))
+    compare_dir = compare_repo / "snapshots" / compare.revision
+    compare_dir.mkdir(parents=True)
+    for name in compare.file_hashes:
+        (compare_dir / name).write_bytes(b"compare")
+
+    with monkeypatch.context() as setup:
+        setup.setattr(huggingface_hub, "snapshot_download", lambda **kwargs: str(custom))
+        _, model, projector = model_store.download_gguf_runtime_assets(model_id=model_id)
+
+    monkeypatch.setattr(huggingface_hub.HfApi, "repo_info", lambda *a, **kw: pytest.fail("Unexpected network"))
+    monkeypatch.setenv(model_store.GGUF_MODEL_ID_ENV, model_id)
+    monkeypatch.setenv("ISTOTS_DERIVED_MMPROJ_DIR", str(tmp_path / "derived"))
+    for role in ("ocr", "ocr-fast", "detector"):
+        spec = llama_runtime.build_llama_server_launch_spec(role=role, binary_path=tmp_path / "llama")
+        assert spec.model_path == model
+        expected = resolve_derived_mmproj_output_path(base_mmproj=projector) if role == "ocr-fast" else projector
+        assert spec.mmproj_path == expected
+    assets = llama_runtime.resolve_llama_server_role_assets("ocr-compare")
+    assert assets.model_path == compare_dir / model_store.DETECTOR_GGUF_FILENAME
+    assert assets.mmproj_path == compare_dir / model_store.DETECTOR_GGUF_MMPROJ_FILENAME
+    monkeypatch.delenv(model_store.GGUF_MODEL_ID_ENV)
+    assets = llama_runtime.resolve_llama_server_role_assets("ocr")
+    assert assets.model_path == (default / model_store.DEFAULT_GGUF_FILENAME).resolve()
+
+
+@pytest.mark.parametrize("incomplete", [False, True])
+def test_custom_gguf_missing_assets_keep_setup_guidance(cached_bundle, monkeypatch, tmp_path, incomplete):
+    if incomplete:
+        _cache_custom_gguf(tmp_path)
+    monkeypatch.setenv(model_store.GGUF_MODEL_ID_ENV, "org/paddle-gguf")
+    with pytest.raises(RuntimeError, match="istots setup --gguf-model-id org/paddle-gguf"):
+        llama_runtime.resolve_llama_server_role_assets("ocr-fast")
 
 
 def test_missing_cache_has_setup_guidance(monkeypatch, tmp_path):

@@ -3,17 +3,18 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import hashlib
+import http.client
 import io
 import json
 import logging
 import os
 import random
-import socket
 import threading
 import time
 import urllib.error
 import urllib.request
 import uuid
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -146,8 +147,12 @@ class _GeminiCacheLeasePaths:
     owner_path: Path
 
 
-def write_correction_records(path: Path, records: list[ConservativeCorrectionRecord]) -> None:
-    atomic_write_jsonl(path, (asdict(record) for record in records), ensure_ascii=False)
+def write_correction_records(
+    path: Path, records: list[ConservativeCorrectionRecord], *, overwrite: bool = False, batch: ExitStack | None = None,
+) -> None:
+    atomic_write_jsonl(
+        path, (asdict(record) for record in records), ensure_ascii=False, overwrite=overwrite, batch=batch,
+    )
 
 
 def corrector_prompt_for_shape(config: CorrectorConfig, shape: str) -> tuple[str, str]:
@@ -172,6 +177,7 @@ def request_gemini_correction(
     verbose: bool = False,
     abort_event: threading.Event | None = None,
 ) -> tuple[str, str, str]:
+    _check_gemini_abort(abort_event)
     try:
         api_key, _ = require_gemini_api_key(config.api_key_env)
     except GeminiAuthError as exc:
@@ -239,15 +245,26 @@ def _cache_request_key(
     return digest, request_meta
 
 
-def _load_cached_item(cache_dir: Path | None, cache_key: str) -> dict | None:
-    if cache_dir is None:
-        return None
+def _load_cached_item(cache_dir: Path, cache_key: str, request_meta: dict) -> dict | None:
     cache_path = cache_dir / f"{cache_key}.json"
     if not cache_path.exists():
         return None
     try:
-        return json.loads(cache_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
+        payload = json.loads(cache_path.read_text(encoding="utf-8"))
+        # Older versions cached incomplete responses, including blocked candidates.
+        text, thoughts = _extract_text_and_thoughts(payload["response"])
+        if payload.get("text") != text:
+            return None
+        return {
+            "elapsed_sec": float(payload["elapsed_sec"]),
+            "text": text,
+            "reasoning_content": thoughts,
+            "response": payload["response"],
+            "cache_hit": True,
+            "cache_key": cache_key,
+            "request_meta": request_meta,
+        }
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, GeminiRequestFailedError):
         return None
 
 
@@ -397,24 +414,45 @@ def _try_acquire_cache_lease(
     return instance_id, created_at
 
 
-def _abort_requested(abort_event: threading.Event | None) -> bool:
-    return abort_event.is_set() if abort_event is not None else False
+def _check_gemini_abort(abort_event: threading.Event | None, *, delay: float = 0.0) -> None:
+    if abort_event is None:
+        if delay > 0:
+            time.sleep(delay)
+    elif abort_event.is_set() or (delay > 0 and abort_event.wait(delay)):
+        raise RuntimeError("Gemini correction aborted")
 
 
-def _extract_text_and_thoughts(response_body: dict) -> tuple[str, str]:
+def _extract_text_and_thoughts(response_body: object) -> tuple[str, str]:
+    if not isinstance(response_body, dict):
+        raise GeminiRequestFailedError("invalid_response")
+    feedback = response_body.get("promptFeedback")
+    if isinstance(feedback, dict) and feedback.get("blockReason"):
+        raise GeminiRequestFailedError("blocked_prompt")
+    candidates = response_body.get("candidates")
+    if not isinstance(candidates, list) or len(candidates) != 1 or not isinstance(candidates[0], dict):
+        raise GeminiRequestFailedError("invalid_candidates")
+    candidate = candidates[0]
+    finish_reason = candidate.get("finishReason", "STOP")
+    if finish_reason != "STOP":
+        raise GeminiRequestFailedError(f"incomplete_candidate_{finish_reason}")
+    content = candidate.get("content")
+    parts = content.get("parts") if isinstance(content, dict) else None
+    if not isinstance(parts, list):
+        raise GeminiRequestFailedError("invalid_content")
+
     text_parts: list[str] = []
     thought_parts: list[str] = []
-    for candidate in response_body.get("candidates", []):
-        content = candidate.get("content") or {}
-        for part in content.get("parts", []):
-            text = part.get("text")
-            if not text:
-                continue
-            if part.get("thought"):
-                thought_parts.append(text)
-            else:
-                text_parts.append(text)
-    return "".join(text_parts).strip(), "".join(thought_parts).strip()
+    for part in parts:
+        if not isinstance(part, dict) or not isinstance(part.get("text"), str):
+            raise GeminiRequestFailedError("invalid_text_part")
+        if part.get("thought"):
+            thought_parts.append(part["text"])
+        else:
+            text_parts.append(part["text"])
+    text = "".join(text_parts).strip()
+    if not normalize_ocr_text(text):
+        raise GeminiRequestFailedError("empty_correction")
+    return text, "".join(thought_parts).strip()
 
 
 def _parse_retry_after(headers: object) -> float | None:
@@ -448,7 +486,7 @@ def _parse_retry_delay_from_error_body(body_text: str | None) -> float | None:
         payload = json.loads(body_text)
     except json.JSONDecodeError:
         return None
-    error = payload.get("error")
+    error = payload.get("error") if isinstance(payload, dict) else None
     if not isinstance(error, dict):
         return None
     details = error.get("details")
@@ -482,6 +520,7 @@ def _request_gemini_one_once(
     temperature: float | None,
     request_timeout: float,
     retry_after_cap_sec: float,
+    abort_event: threading.Event | None = None,
 ) -> tuple[dict, float]:
     image_part, image_bytes = _image_to_inline_data(image)
     cache_key, request_meta = _cache_request_key(
@@ -520,13 +559,17 @@ def _request_gemini_one_once(
         },
         method="POST",
     )
+    _check_gemini_abort(abort_event)
     started = time.perf_counter()
     try:
         with urllib.request.urlopen(request, timeout=request_timeout) as response:
             response_body = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        body_text = exc.read().decode("utf-8", errors="replace")
         if exc.code in DEFAULT_RETRYABLE_GEMINI_STATUS_CODES:
+            try:
+                body_text = exc.read().decode("utf-8", errors="replace")
+            except (OSError, http.client.HTTPException):
+                body_text = ""
             retry_after = _parse_retry_after(exc.headers)
             body_retry = _parse_retry_delay_from_error_body(body_text)
             retry_after = max(
@@ -542,7 +585,7 @@ def _request_gemini_one_once(
                 response_body=body_text,
             ) from exc
         raise
-    except (urllib.error.URLError, TimeoutError, socket.timeout) as exc:
+    except (OSError, http.client.HTTPException, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RetryableGeminiError(
             status_code=None,
             retry_after_sec=None,
@@ -597,35 +640,14 @@ def _request_gemini_one(
         temperature=temperature,
         image_bytes=image_bytes,
     )
-    cached = _load_cached_item(cache_dir, cache_key)
-    if cached is not None:
-        return {
-            "elapsed_sec": float(cached["elapsed_sec"]),
-            "text": str(cached["text"]),
-            "reasoning_content": str(cached.get("reasoning_content", "")),
-            "response": cached["response"],
-            "cache_hit": True,
-            "cache_key": cache_key,
-            "request_meta": request_meta,
-        }
-
     lease_paths = _cache_lease_paths(cache_dir, cache_key)
     lease_instance_id: str | None = None
     lease_created_at: float | None = None
     while cache_dir is not None and lease_instance_id is None:
-        if _abort_requested(abort_event):
-            raise RuntimeError("Gemini correction aborted")
-        cached = _load_cached_item(cache_dir, cache_key)
+        _check_gemini_abort(abort_event)
+        cached = _load_cached_item(cache_dir, cache_key, request_meta)
         if cached is not None:
-            return {
-                "elapsed_sec": float(cached["elapsed_sec"]),
-                "text": str(cached["text"]),
-                "reasoning_content": str(cached.get("reasoning_content", "")),
-                "response": cached["response"],
-                "cache_hit": True,
-                "cache_key": cache_key,
-                "request_meta": request_meta,
-            }
+            return cached
         owner = _load_cache_lease_owner(lease_paths) if lease_paths is not None else None
         lease_needs_reclaim = lease_paths is not None and lease_paths.lease_dir.exists() and (
             owner is None
@@ -651,26 +673,17 @@ def _request_gemini_one(
             break
         if verbose:
             logger.info("waiting for active Gemini cache lease: cache_key=%s", cache_key)
-        time.sleep(max(0.0, cache_wait_poll_sec))
+        _check_gemini_abort(abort_event, delay=cache_wait_poll_sec)
 
     sleep_sec = retry_initial_sleep
     last_error: RetryableGeminiError | None = None
     try:
         if cache_dir is not None:
-            cached = _load_cached_item(cache_dir, cache_key)
+            cached = _load_cached_item(cache_dir, cache_key, request_meta)
             if cached is not None:
-                return {
-                    "elapsed_sec": float(cached["elapsed_sec"]),
-                    "text": str(cached["text"]),
-                    "reasoning_content": str(cached.get("reasoning_content", "")),
-                    "response": cached["response"],
-                    "cache_hit": True,
-                    "cache_key": cache_key,
-                    "request_meta": request_meta,
-                }
+                return cached
         for attempt in range(1, max(1, max_attempts) + 1):
-            if _abort_requested(abort_event):
-                raise RuntimeError("Gemini correction aborted")
+            _check_gemini_abort(abort_event)
             try:
                 _touch_cache_lease_owner(
                     lease_paths,
@@ -689,6 +702,7 @@ def _request_gemini_one(
                     temperature=temperature,
                     request_timeout=request_timeout,
                     retry_after_cap_sec=retry_after_cap_sec,
+                    abort_event=abort_event,
                 )
                 _save_cached_item(cache_dir, cache_key, payload)
                 return payload
@@ -716,7 +730,7 @@ def _request_gemini_one(
                     instance_id=lease_instance_id,
                     created_at=lease_created_at,
                 )
-                time.sleep(delay_sec)
+                _check_gemini_abort(abort_event, delay=delay_sec)
                 sleep_sec = min(retry_max_sleep, max(sleep_sec * 2.0, retry_initial_sleep))
     finally:
         _release_cache_lease(

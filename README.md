@@ -32,7 +32,10 @@ uv run --extra gui istots-gui
 
 Drop a SUP file onto the window or click **+**. Use **Save as** to change
 the suggested SRT path, then click **Convert**. Use the gear to change
-OCR, correction or output settings.
+OCR, correction or output settings. If the destination becomes unavailable
+or another file takes its name during conversion, choose **Save as…** to
+save the completed subtitles elsewhere. The GUI keeps them in memory
+until you clear the selection, open another file or close the window.
 
 ### Command Line
 
@@ -43,7 +46,31 @@ uv run istots input.sup output.srt
 Both interfaces use local OCR by default. See [Optional Setup](#optional-setup)
 for other engines and automatic correction.
 
+A conversion with no readable subtitles or no usable OCR text fails without
+writing an empty SRT. The CLI can replace existing outputs after confirmation
+or with `--force`. Files that appear after the initial check are protected.
+On POSIX systems, saving a new file requires a destination that supports
+hard links within the same directory.
+
 ## Optional Setup
+
+### Custom Paddle GGUF
+
+To use a custom repository, install the bundle and select it in the
+environment that launches the CLI or GUI. Replace `org/paddle-gguf` with
+your Hugging Face repository ID.
+
+```bash
+uv run istots setup --gguf-model-id org/paddle-gguf
+export ISTOTS_GGUF_MODEL_ID=org/paddle-gguf
+uv run istots input.sup output.srt
+```
+
+In PowerShell, use `$env:ISTOTS_GGUF_MODEL_ID = "org/paddle-gguf"`.
+The repository must contain `PaddleOCR-VL-1.8-GGUF.gguf` and
+`PaddleOCR-VL-1.8-GGUF-mmproj.gguf`. You manage its revision and file
+hashes. The 1.6 comparison model stays pinned. Unset the variable to use
+the default 1.8 bundle again.
 
 ### HF Fallback
 
@@ -58,6 +85,12 @@ To run OCR without `llama-server`, pass `--engine hf` on the CLI or launch
 the GUI with `uv run --extra gui --extra hf istots-gui` and select the
 Hugging Face engine in **Settings**. Error detection and correction require
 the `llama-server` backend.
+
+HF setup includes Paddle 1.6 for a second read of rows containing ruby
+annotations, including when you specify a custom primary model. To use an
+existing local 1.6 folder, set `ISTOTS_HF_RUBY_MODEL_ID` to its path.
+If the second read is unavailable, check the tagged rows in the SRT. They
+retain the primary OCR text.
 
 ### Local Qwen Corrector
 
@@ -217,6 +250,8 @@ Generated projectors use a separate cache configured through
 | --- | --- |
 | `ISTOTS_LLAMA_SERVER_PATH` | `llama-server` binary |
 | `HF_HUB_CACHE`, `HF_HOME` | Hugging Face model cache |
+| `ISTOTS_HF_RUBY_MODEL_ID` | Cached HF model or local folder for ruby rows |
+| `ISTOTS_GGUF_MODEL_ID` | Select a cached Paddle GGUF repository for the CLI and GUI |
 | `ISTOTS_DERIVED_MMPROJ_DIR` | Generated projectors |
 | `ISTOTS_DIAGNOSTICS_ROOT` | Runtime logs under the `state` subdirectory |
 | `ISTOTS_SUPPORT_DIR` | Pinned `gguf` support files |

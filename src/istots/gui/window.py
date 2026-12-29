@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from istots.app.convert import ConvertProgressEstimator, ConvertProgressEvent
+from istots.pipeline import PendingSrt
 
 from .art import DARK, LIGHT, Orbit, icon
 from .job import Conversion, suggest_output, validate_output
@@ -58,6 +59,7 @@ class Converter(QWidget):
         self.source: Path | None = None
         self.output: Path | None = None
         self.job: Conversion | None = None
+        self.pending: PendingSrt | None = None
         self.closing = False
         self.timer = QTimer(self, interval=500)
         self.timer.timeout.connect(self._tick)
@@ -199,6 +201,7 @@ class Converter(QWidget):
     def reset(self) -> None:
         if self.job is not None:
             return
+        self.pending = None
         self.source = self.output = None
         self._display("idle", "Drop a SUP file", "or click to browse")
 
@@ -247,12 +250,17 @@ class Converter(QWidget):
     def select_file(self, path: Path) -> None:
         if self.job is not None:
             return
-        path = path.expanduser().absolute()
-        if path.suffix.lower() != ".sup" or not path.is_file():
-            self._message("Choose one local .sup file.")
+        try:
+            path = path.expanduser().absolute()
+            if path.suffix.lower() != ".sup" or not path.is_file():
+                self._message("Choose one local .sup file.")
+                return
+            output = suggest_output(path)
+        except (ValueError, OSError, RuntimeError) as exc:
+            self._message(f"Could not select this file. Check the name and folder.\n{exc}")
             return
-        self.source = path
-        self.output = suggest_output(path)
+        self.source, self.output = path, output
+        self.pending = None
         self._ready()
 
     def _ready(self) -> None:
@@ -266,24 +274,36 @@ class Converter(QWidget):
         elif self.state == "failed":
             self._message(self.error)
         elif self.state == "ready":
-            filename, _ = QFileDialog.getSaveFileName(
-                self,
-                "Save subtitles as",
-                str(self.output),
-                "SubRip subtitles (*.srt)",
-                options=QFileDialog.DontConfirmOverwrite,
-            )
-            if filename:
-                path = Path(filename)
-                if not path.suffix:
-                    path = path.with_suffix(".srt")
-                try:
-                    validate_output(path)
-                except (ValueError, OSError) as exc:
-                    self._message(str(exc))
-                    return
-                self.output = path
-                self._ready()
+            self._choose_output()
+
+    def _choose_output(self) -> None:
+        filename, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save subtitles as",
+            str(self.output),
+            "SubRip subtitles (*.srt)",
+            options=QFileDialog.DontConfirmOverwrite,
+        )
+        if not filename:
+            return
+        try:
+            path = Path(filename)
+            if not path.suffix:
+                path = path.with_suffix(".srt")
+            validate_output(path)
+        except (ValueError, OSError) as exc:
+            self._message(str(exc))
+            return
+        self.output = path
+        if self.pending is None:
+            self._ready()
+            return
+        # Retry only the file operation, even if settings have since changed.
+        self._display("running", "Saving SRT", self.output.name)
+        self.job = Conversion(self.options.request(self.source, path), self.pending)
+        self.job.finished.connect(self._finished)
+        self.timer.start()
+        self.job.start()
 
     def _message(self, text: str) -> None:
         box = QMessageBox(self)
@@ -321,6 +341,8 @@ class Converter(QWidget):
         elif self.state == "done":
             if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.output.parent))):
                 self._message(f"Open the output folder manually.\n{self.output.parent}")
+        elif self.state == "failed" and self.pending is not None:
+            self._choose_output()
         elif self.state in ("failed", "stopped"):
             self._ready()
         elif self.state == "ready":
@@ -362,6 +384,8 @@ class Converter(QWidget):
     def _progress(self, event: ConvertProgressEvent) -> None:
         if self.job is None or self.job.cancel.is_set():
             return
+        if event.phase == "write_started":
+            self.action.setEnabled(False)
         self.estimator.record(event)
         snap = self.estimator.snapshot()
         reading = event.phase.startswith("ocr")
@@ -409,9 +433,13 @@ class Converter(QWidget):
         if self.closing:
             self.close()
             return
+        self.pending = job.pending
         if job.error:
             self.error = job.error
-            self._display("failed", "Conversion failed", "View error details", "Go back")
+            if self.pending is not None:
+                self._display("failed", "Could not save SRT", "View error details", "Save as…")
+            else:
+                self._display("failed", "Conversion failed", "View error details", "Go back")
         elif job.result is None:
             self._display("stopped", "Conversion stopped", "No SRT saved", "Go back")
         else:
@@ -419,7 +447,10 @@ class Converter(QWidget):
             detail = f"{result.written_count} cues   ·   {_clock(monotonic() - self.started)}"
             if result.correction_fallback_count:
                 detail += f"   ·   {result.correction_fallback_count} uncorrected"
+            if result.ruby_unresolved_count:
+                detail += f"   ·   Check {result.ruby_unresolved_count} tagged rows"
             self._display("done", self.output.name, detail, "Open folder")
+            self.sub.setToolTip(detail)
 
     def mouseReleaseEvent(self, event) -> None:
         if (

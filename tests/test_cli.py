@@ -289,6 +289,7 @@ def test_run_setup_logs_custom_bundle_notice(monkeypatch, caplog, tmp_path: Path
     messages = [record.message for record in caplog.records]
     assert any("HF fallback setup uses custom values" in message for message in messages)
     assert any("GGUF runtime setup uses custom values" in message for message in messages)
+    assert any("ISTOTS_GGUF_MODEL_ID=custom/gguf" in message for message in messages)
     assert any("Qwen corrector setup uses custom values" in message for message in messages)
 
 

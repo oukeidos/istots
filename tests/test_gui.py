@@ -257,6 +257,108 @@ def test_late_output_conflict_keeps_existing_file(window, source, monkeypatch):
     assert window.output.read_text() == "external output"
 
 
+def test_failed_output_suggestion_preserves_the_displayed_selection(window, source, monkeypatch):
+    other = source.with_name("other.sup")
+    other.touch()
+    errors = []
+    monkeypatch.setattr(window, "_message", errors.append)
+    window.select_file(source)
+    before = (window.source, window.output, window.title.text(), window.sub.text())
+
+    def fail(path):
+        raise OSError("File name too long")
+
+    monkeypatch.setattr("istots.gui.window.suggest_output", fail)
+    window.select_file(other)
+    assert errors and "File name too long" in errors[0]
+    assert window.state == "ready"
+    assert (window.source, window.output, window.title.text(), window.sub.text()) == before
+
+
+@pytest.mark.parametrize("failure", ["conflict", "sync"])
+def test_save_as_reuses_completed_ocr(window, source, monkeypatch, failure):
+    from contextlib import nullcontext
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from istots import atomic_writer, pipeline
+
+    row = pipeline._PreparedOCRInput(
+        index=0, raw_index=0, window_id=0, left=0, top=0, right=8, bottom=8,
+        start=timedelta(), end=timedelta(seconds=1), image_width=8, image_height=8,
+        image_mode="RGB", image=Image.new("RGB", (8, 8)),
+    )
+    reads = []
+
+    def recognize(image):
+        reads.append(image)
+        return "read once"
+
+    backend = SimpleNamespace(recognize=recognize, close=lambda: None)
+    monkeypatch.setattr(pipeline, "_managed_prepared_ocr_inputs", lambda *a, **kw: nullcontext([row]))
+    monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: backend)
+    window.select_file(source)
+    target = window.output
+
+    def inject(fd):
+        if failure == "conflict":
+            target.write_text("concurrent output")
+        else:
+            raise OSError("Drive offline")
+
+    with monkeypatch.context() as local:
+        local.setattr(atomic_writer.os, "fsync", inject)
+        window.action.click()
+        wait_for(lambda: window.job is None)
+    assert window.state == "failed"
+    assert window.action.text() == "Save as…"
+    if failure == "conflict":
+        assert target.read_text() == "concurrent output"
+    else:
+        assert not target.exists()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: ("", ""))
+    window.action.click()
+    assert window.pending is not None
+    retry = source.with_name("retry.srt")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(retry), ""))
+    window.action.click()
+    wait_for(lambda: window.job is None)
+    assert window.state == "done"
+    assert window.output == retry and "read once" in retry.read_text()
+    assert window.pending is None
+    assert len(reads) == 1
+
+
+def test_empty_file_shows_actionable_error_and_can_return(window, source, monkeypatch):
+    source.write_bytes(b"")
+    monkeypatch.setattr("istots.pipeline._prepare_inputs_in_subprocess_enabled", lambda *a: False)
+    window.select_file(source)
+    window.action.click()
+    wait_for(lambda: window.job is None)
+    assert window.state == "failed"
+    assert "No readable subtitles" in window.error
+    assert not window.output.exists()
+    window.action.click()
+    assert window.state == "ready"
+
+
+def test_numbered_output_fits_when_the_original_name_is_at_the_limit(window, tmp_path):
+    original = tmp_path / ("a" * 251 + ".sup")
+    try:
+        original.touch()
+        existing = original.with_suffix(".srt")
+        existing.write_text("original")
+    except OSError:
+        pytest.skip("The filesystem does not allow this input name")
+    window.select_file(original)
+    assert window.source == original
+    assert window.output.name.endswith(" (2).srt")
+    job.validate_output(window.output)
+    assert existing.read_text() == "original"
+
+
 def test_both_themes_and_long_file_names(window, tmp_path):
     source = tmp_path / ("very-long-title-" * 12 + ".sup")
     source.touch()

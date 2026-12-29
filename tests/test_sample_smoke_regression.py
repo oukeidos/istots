@@ -13,7 +13,9 @@ def _repo_root() -> Path:
 
 
 def _smoke_sample_sup_path() -> Path:
-    return (_repo_root().parent / "test" / "sample.sup").resolve()
+    workspace = _repo_root().parent
+    sample = workspace / "datasets" / "inputs" / "sup" / "sample.sup"
+    return sample if sample.is_file() else workspace / "test" / "sample.sup"
 
 
 @pytest.mark.skipif(not _smoke_sample_sup_path().exists(), reason="smoke sample SUP file not found")

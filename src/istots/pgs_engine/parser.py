@@ -15,7 +15,7 @@ from PIL import Image
 
 from .assembly import (
     DEDUPE_MAX_GAP_PTS,
-    FrameCandidate as CandidateFrame,
+    FrameCandidate,
     build_frame_candidates,
     dedupe_consecutive_identical,
     finalize_candidates,
@@ -25,6 +25,8 @@ try:
     import numpy as np
 except Exception:  # pragma: no cover - optional acceleration dependency
     np = None
+
+CandidateFrame = FrameCandidate  # Backwards-compatible parser import.
 
 PG_MAGIC = b"PG"
 
@@ -73,6 +75,7 @@ class CompositionObject:
     crop_width: int = 0
     crop_height: int = 0
     cropped: bool = False
+    forced: bool = False
 
 
 @dataclass
@@ -289,13 +292,11 @@ class PgsEngine:
     ) -> ParsedDisplaySet:
         pcs: PcsSegment | None = None
         saw_end = False
+        pending_objects: set[int] = set()
 
         for packet in packets:
             if packet.segment_type == SEGMENT_PCS:
-                parsed_pcs = _parse_pcs(packet.payload, packet.pts)
-                if parsed_pcs is None:
-                    continue
-                pcs = parsed_pcs
+                pcs = _parse_pcs(packet.payload, packet.pts)
                 if pcs.composition_state in CACHE_RESET_STATES:
                     # Start of a new epoch. Object/window state from the previous
                     # epoch should not bleed into the next one.
@@ -305,11 +306,20 @@ class PgsEngine:
             elif packet.segment_type == SEGMENT_PDS:
                 _update_palette(self._palettes, packet.payload, self._palette_versions)
             elif packet.segment_type == SEGMENT_ODS:
-                _update_object(self._objects, packet.payload)
+                obj = _update_object(self._objects, packet.payload)
+                if obj.complete:
+                    pending_objects.discard(obj.object_id)
+                else:
+                    pending_objects.add(obj.object_id)
             elif packet.segment_type == SEGMENT_WDS:
                 _update_windows(self._windows, packet.payload)
             elif packet.segment_type == SEGMENT_END:
                 saw_end = True
+
+        if pending_objects:
+            raise RuntimeError(
+                f"Incomplete SUP ODS sequence in display set {raw_index} for objects {sorted(pending_objects)}"
+            )
 
         if pcs is None:
             return ParsedDisplaySet(
@@ -430,8 +440,11 @@ def _iter_display_set_packets(path: Path, sup_data: bytes | None = None) -> Iter
     cursor = 0
     size = len(data)
     display_set: list[_Packet] = []
+    saw_pcs = False
 
-    while cursor + 13 <= size:
+    while cursor < size:
+        if size - cursor < 13:
+            raise RuntimeError(f"Truncated SUP packet header at offset {cursor} ({size - cursor} of 13 bytes)")
         if data[cursor : cursor + 2] != PG_MAGIC:
             raise RuntimeError(f"Invalid SUP packet signature at offset {cursor}")
         cursor += 2
@@ -446,7 +459,13 @@ def _iter_display_set_packets(path: Path, sup_data: bytes | None = None) -> Iter
         cursor += 2
 
         if cursor + payload_size > size:
-            raise RuntimeError("SUP packet payload exceeds file size")
+            raise RuntimeError(
+                f"SUP packet payload exceeds file size at offset {cursor} ({size - cursor} of {payload_size} bytes)"
+            )
+        if segment_type == SEGMENT_PCS:
+            if saw_pcs:
+                raise RuntimeError(f"Incomplete SUP display set, missing END before PCS at offset {cursor - 13}")
+            saw_pcs = True
         payload = data[cursor : cursor + payload_size]
         cursor += payload_size
 
@@ -462,9 +481,10 @@ def _iter_display_set_packets(path: Path, sup_data: bytes | None = None) -> Iter
         if segment_type == SEGMENT_END:
             yield display_set
             display_set = []
+            saw_pcs = False
 
     if display_set:
-        yield display_set
+        raise RuntimeError(f"Incomplete SUP display set, missing END at offset {cursor}")
 
 
 def _resolve_predecode_workers(predecode_workers: int) -> int:
@@ -516,13 +536,8 @@ def _collect_unique_completed_objects(
 
             if packet.segment_type != SEGMENT_ODS:
                 continue
-            _update_object(objects, packet.payload)
-
-            if len(packet.payload) < 2:
-                continue
-            object_id = int.from_bytes(packet.payload[0:2], byteorder="big")
-            obj = objects.get(object_id)
-            if obj is None or not obj.complete:
+            obj = _update_object(objects, packet.payload)
+            if not obj.complete:
                 continue
             if obj.width <= 0 or obj.height <= 0 or not obj.data:
                 continue
@@ -577,9 +592,9 @@ def _flat_bytes_to_rows(flat: bytes, width: int, height: int) -> list[list[int]]
     return rows
 
 
-def _parse_pcs(payload: bytes, pts: int) -> PcsSegment | None:
+def _parse_pcs(payload: bytes, pts: int) -> PcsSegment:
     if len(payload) < 11:
-        return None
+        raise RuntimeError(f"Truncated SUP PCS header at PTS {pts}")
 
     width = int.from_bytes(payload[0:2], byteorder="big")
     height = int.from_bytes(payload[2:4], byteorder="big")
@@ -594,7 +609,7 @@ def _parse_pcs(payload: bytes, pts: int) -> PcsSegment | None:
     cursor = 11
     for _ in range(object_count):
         if cursor + 8 > len(payload):
-            break
+            raise RuntimeError(f"Truncated SUP PCS composition object at PTS {pts}")
 
         object_id = int.from_bytes(payload[cursor : cursor + 2], byteorder="big")
         window_id = payload[cursor + 2]
@@ -603,12 +618,16 @@ def _parse_pcs(payload: bytes, pts: int) -> PcsSegment | None:
         y = int.from_bytes(payload[cursor + 6 : cursor + 8], byteorder="big")
         cursor += 8
 
-        cropped = bool(object_flags & 0x40 or object_flags & 0x80)
+        # Only the crop flag adds a rectangle to the composition object.
+        cropped = bool(object_flags & 0x80)
+        forced = bool(object_flags & 0x40)
         crop_x = 0
         crop_y = 0
         crop_width = 0
         crop_height = 0
-        if cropped and cursor + 8 <= len(payload):
+        if cropped:
+            if cursor + 8 > len(payload):
+                raise RuntimeError(f"Truncated SUP PCS crop rectangle at PTS {pts}")
             crop_x = int.from_bytes(payload[cursor : cursor + 2], byteorder="big")
             crop_y = int.from_bytes(payload[cursor + 2 : cursor + 4], byteorder="big")
             crop_width = int.from_bytes(payload[cursor + 4 : cursor + 6], byteorder="big")
@@ -626,6 +645,7 @@ def _parse_pcs(payload: bytes, pts: int) -> PcsSegment | None:
                 crop_width=crop_width,
                 crop_height=crop_height,
                 cropped=cropped,
+                forced=forced,
             )
         )
 
@@ -647,8 +667,8 @@ def _update_palette(
     payload: bytes,
     palette_versions: dict[int, int] | None = None,
 ) -> None:
-    if len(payload) < 2:
-        return
+    if len(payload) < 2 or (len(payload) - 2) % 5:
+        raise RuntimeError("Truncated SUP PDS palette")
 
     palette_id = payload[0]
     entries = palettes.setdefault(palette_id, {})
@@ -678,31 +698,35 @@ def _update_palette(
     if changed and palette_versions is not None:
         palette_versions[palette_id] = palette_versions.get(palette_id, 0) + 1
 
-def _update_object(objects: dict[int, ObjectBuffer], payload: bytes) -> None:
-    if len(payload) < 7:
-        return
+
+def _update_object(objects: dict[int, ObjectBuffer], payload: bytes) -> ObjectBuffer:
+    if len(payload) < 4:
+        raise RuntimeError("Truncated SUP ODS header")
 
     object_id = int.from_bytes(payload[0:2], byteorder="big")
     version = payload[2]
     sequence_flag = payload[3]
-    object_data_len = int.from_bytes(payload[4:7], byteorder="big")
     first_in_sequence = bool(sequence_flag & 0x80)
     last_in_sequence = bool(sequence_flag & 0x40)
 
     if first_in_sequence:
         if len(payload) < 11:
-            return
+            raise RuntimeError(f"Truncated SUP ODS geometry for object {object_id}")
 
+        object_data_len = int.from_bytes(payload[4:7], byteorder="big")
+        if object_data_len < 4:
+            raise RuntimeError(f"Invalid SUP ODS length for object {object_id}")
         width = int.from_bytes(payload[7:9], byteorder="big")
         height = int.from_bytes(payload[9:11], byteorder="big")
         fragment = payload[11:]
-        expected_data_len = max(0, object_data_len - 4)
+        expected_data_len = object_data_len - 4
 
+        existing = objects.get(object_id)
+        if existing is not None and not existing.complete:
+            raise RuntimeError(f"Incomplete SUP ODS sequence for object {object_id}")
         if last_in_sequence and len(fragment) >= expected_data_len:
-            existing = objects.get(object_id)
             if (
                 existing is not None
-                and existing.complete
                 and existing.version == version
                 and existing.width == width
                 and existing.height == height
@@ -710,7 +734,7 @@ def _update_object(objects: dict[int, ObjectBuffer], payload: bytes) -> None:
                 and len(existing.data) == len(fragment)
                 and existing.data == fragment
             ):
-                return
+                return existing
 
         obj = ObjectBuffer(
             object_id=object_id,
@@ -723,34 +747,29 @@ def _update_object(objects: dict[int, ObjectBuffer], payload: bytes) -> None:
             decoded_indices=None,
             data_digest=None,
         )
-        if last_in_sequence and len(obj.data) >= obj.expected_data_len:
-            obj.complete = True
         objects[object_id] = obj
-        return
-
-    obj = objects.get(object_id)
-    if obj is None:
-        return
-
-    obj.version = version
-    fragment = payload[7:]
-    obj.data.extend(fragment)
-    obj.decoded_indices = None
-    obj.data_digest = None
-    if last_in_sequence and len(obj.data) >= obj.expected_data_len:
+    else:
+        obj = objects.get(object_id)
+        if obj is None or obj.complete or obj.version != version:
+            raise RuntimeError(f"Unexpected SUP ODS continuation for object {object_id}, version {version}")
+        # Continuations carry only the ID, version and sequence flags before the RLE.
+        obj.data.extend(payload[4:])
+        obj.decoded_indices = None
+        obj.data_digest = None
+    if last_in_sequence:
+        if len(obj.data) < obj.expected_data_len:
+            raise RuntimeError(f"Truncated SUP ODS data for object {object_id}")
         obj.complete = True
+    return obj
 
 
 def _update_windows(windows: dict[int, WindowInfo], payload: bytes) -> None:
-    if len(payload) < 1:
-        return
+    if not payload or len(payload) < 1 + payload[0] * 9:
+        raise RuntimeError("Truncated SUP WDS window definition")
 
     count = payload[0]
     cursor = 1
     for _ in range(count):
-        if cursor + 9 > len(payload):
-            break
-
         window_id = payload[cursor]
         x = int.from_bytes(payload[cursor + 1 : cursor + 3], byteorder="big")
         y = int.from_bytes(payload[cursor + 3 : cursor + 5], byteorder="big")

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import contextmanager
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack, contextmanager
 from collections import Counter
 import difflib
 import faulthandler
@@ -80,6 +80,7 @@ class ConversionResult:
     correction_record_count: int = 0
     correction_applied_count: int = 0
     correction_fallback_count: int = 0
+    ruby_unresolved_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -235,6 +236,18 @@ def _raise_if_conversion_cancelled(
 ) -> None:
     if cancel_event is not None and cancel_event.is_set():
         raise ConversionCancelledError(f"conversion cancelled during {stage}")
+
+
+@contextmanager
+def _cancellable_request(cancel_event: threading.Event | None, *, stage: str) -> Iterator[None]:
+    """Report a stop requested during a blocking call even if the call also failed."""
+    _raise_if_conversion_cancelled(cancel_event, stage=stage)
+    try:
+        yield
+    except Exception:
+        _raise_if_conversion_cancelled(cancel_event, stage=stage)
+        raise
+    _raise_if_conversion_cancelled(cancel_event, stage=stage)
 
 
 @dataclass(frozen=True)
@@ -795,6 +808,7 @@ def convert_sup_to_srt(
     progress_callback: Callable[[ConversionProgressEvent], None] | None = None,
     cancel_event: threading.Event | None = None,
     japanese_detector: bool = False,
+    overwrite_paths: frozenset[Path] = frozenset(),
 ) -> ConversionResult:
     if not input_sup.exists():
         raise FileNotFoundError(f"Input SUP file not found: {input_sup}")
@@ -855,6 +869,7 @@ def convert_sup_to_srt(
         return _convert_sup_to_srt_fast(
             input_sup=input_sup,
             output_srt=output_srt,
+            overwrite_paths=overwrite_paths,
             backend_config=backend_config,
             paddle_runtime_overrides=resolved_paddle_runtime,
             runtime_label=runtime_label,
@@ -872,6 +887,7 @@ def convert_sup_to_srt(
         return _convert_sup_to_srt_default_with_detector(
             input_sup=input_sup,
             output_srt=output_srt,
+            overwrite_paths=overwrite_paths,
             backend_config=backend_config,
             paddle_runtime_overrides=resolved_paddle_runtime,
             runtime_label=runtime_label,
@@ -956,35 +972,17 @@ def convert_sup_to_srt(
             for item, text in zip(prepared_inputs, texts, strict=True)
             if (segment := _build_window_text_segment(item, text)) is not None
         ]
-        entries = _build_subtitle_entries(segments, srt_policy=srt_policy)
-        _raise_if_conversion_cancelled(cancel_event, stage="output write")
-        _emit_conversion_progress(
-            progress_callback,
-            started_at=started_at,
-            phase="write_started",
-            total_rows=len(prepared_inputs),
-            output_rows=len(entries),
-        )
-        write_srt(entries, output_srt)
-        _emit_conversion_progress(
-            progress_callback,
-            started_at=started_at,
-            phase="finished",
-            total_rows=len(prepared_inputs),
-            output_rows=len(entries),
-        )
-        if verbose:
-            logger.info(
-                "conversion finished: processed=%d written=%d output=%s",
-                len(prepared_inputs),
-                len(entries),
-                output_srt,
-            )
-        return ConversionResult(
+        return _finish_conversion(
+            entries=_build_subtitle_entries(segments, srt_policy=srt_policy),
             output_srt=output_srt,
+            overwrite_paths=overwrite_paths,
             processed_count=len(prepared_inputs),
-            written_count=len(entries),
             device_used=runtime_used,
+            ruby_unresolved_count=sum(bool(_RUBY_TAG.search(text)) for text in texts),
+            progress_callback=progress_callback,
+            started_at=started_at,
+            cancel_event=cancel_event,
+            verbose=verbose,
         )
 
 
@@ -992,6 +990,7 @@ def _convert_sup_to_srt_fast(
     *,
     input_sup: Path,
     output_srt: Path,
+    overwrite_paths: frozenset[Path],
     backend_config: OCRBackendConfig,
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     runtime_label: str,
@@ -1153,43 +1152,21 @@ def _convert_sup_to_srt_fast(
             for item, text in zip(prepared_inputs, texts, strict=True)
             if (segment := _build_window_text_segment(item, text)) is not None
         ]
-        entries = _build_subtitle_entries(segments, srt_policy=srt_policy)
-        _raise_if_conversion_cancelled(cancel_event, stage="output write")
-        _emit_conversion_progress(
-            progress_callback,
-            started_at=progress_started_at,
-            phase="write_started",
-            total_rows=len(prepared_inputs),
-            wide_total_rows=len(wide_inputs),
-            tall_total_rows=len(tall_inputs),
-            wide_total_unique=wide_plan.total_unique,
-            tall_total_unique=tall_plan.total_unique,
-            output_rows=len(entries),
-        )
-        write_srt(entries, output_srt)
-        _emit_conversion_progress(
-            progress_callback,
-            started_at=progress_started_at,
-            phase="finished",
-            total_rows=len(prepared_inputs),
-            wide_total_rows=len(wide_inputs),
-            tall_total_rows=len(tall_inputs),
-            wide_total_unique=wide_plan.total_unique,
-            tall_total_unique=tall_plan.total_unique,
-            output_rows=len(entries),
-        )
-        if verbose:
-            logger.info(
-                "conversion finished: processed=%d written=%d output=%s",
-                len(prepared_inputs),
-                len(entries),
-                output_srt,
-            )
-        return ConversionResult(
+        return _finish_conversion(
+            entries=_build_subtitle_entries(segments, srt_policy=srt_policy),
             output_srt=output_srt,
+            overwrite_paths=overwrite_paths,
             processed_count=len(prepared_inputs),
-            written_count=len(entries),
             device_used=active_runtime_label,
+            ruby_unresolved_count=sum(bool(_RUBY_TAG.search(text)) for text in texts),
+            progress_callback=progress_callback,
+            started_at=progress_started_at,
+            cancel_event=cancel_event,
+            verbose=verbose,
+            wide_total_rows=len(wide_inputs),
+            tall_total_rows=len(tall_inputs),
+            wide_total_unique=wide_plan.total_unique,
+            tall_total_unique=tall_plan.total_unique,
         )
 
 
@@ -1197,6 +1174,7 @@ def _convert_sup_to_srt_default_with_detector(
     *,
     input_sup: Path,
     output_srt: Path,
+    overwrite_paths: frozenset[Path],
     backend_config: OCRBackendConfig,
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     runtime_label: str,
@@ -1293,8 +1271,7 @@ def _convert_sup_to_srt_default_with_detector(
                         dominant_family,
                         len(addon_records),
                     )
-        if detector_output is not None:
-            write_hybrid_detector_records(detector_output, detector_records)
+        _raise_if_conversion_cancelled(cancel_event, stage="detection")
 
         correction_records: list[ConservativeCorrectionRecord] = []
         final_texts = list(baseline_texts)
@@ -1308,47 +1285,136 @@ def _convert_sup_to_srt_default_with_detector(
                 runtime_binary_path=backend_config.binary_path,
                 runtime_host=backend_config.host,
                 verbose=verbose,
+                cancel_event=cancel_event,
             )
+            _raise_if_conversion_cancelled(cancel_event, stage="correction")
             for record in correction_records:
                 final_texts[record.index] = record.conservative_merged_text
-            if corrector_config.output_path is not None:
-                write_correction_records(corrector_config.output_path, correction_records)
 
         segments = [
             segment
             for item, text in zip(prepared_inputs, final_texts, strict=True)
             if (segment := _build_window_text_segment(item, text)) is not None
         ]
-        entries = _build_subtitle_entries(segments, srt_policy=srt_policy)
-        _raise_if_conversion_cancelled(cancel_event, stage="output write")
-        report("write_started", output_rows=len(entries))
-        write_srt(entries, output_srt)
-        report("finished", output_rows=len(entries))
-        correction_fallback_count = sum(
-            1 for record in correction_records if record.corrector_status == "fallback_baseline"
-        )
-        if verbose:
-            logger.info(
-                "conversion finished: processed=%d written=%d detector_disagreements=%d correction_rows=%d correction_fallbacks=%d output=%s",
-                len(prepared_inputs),
-                len(entries),
-                len(detector_records),
-                len(correction_records),
-                correction_fallback_count,
-                output_srt,
-            )
-        return ConversionResult(
+        return _finish_conversion(
+            entries=_build_subtitle_entries(segments, srt_policy=srt_policy),
             output_srt=output_srt,
+            overwrite_paths=overwrite_paths,
             processed_count=len(prepared_inputs),
-            written_count=len(entries),
             device_used=runtime_label,
-            detector_record_count=len(detector_records),
-            correction_record_count=len(correction_records),
-            correction_applied_count=sum(
-                1 for record in correction_records if record.merged_changed
-            ),
-            correction_fallback_count=correction_fallback_count,
+            ruby_unresolved_count=sum(bool(_RUBY_TAG.search(text)) for text in final_texts),
+            progress_callback=progress_callback,
+            started_at=progress_started_at,
+            cancel_event=cancel_event,
+            verbose=verbose,
+            detector_output=detector_output,
+            detector_records=detector_records,
+            corrector_output=corrector_config.output_path if corrector_config else None,
+            correction_records=correction_records,
         )
+
+
+@dataclass(frozen=True)
+class PendingSrt:
+    entries: list[SubtitleEntry]
+    result: ConversionResult
+
+
+class SrtSaveError(OSError):
+    """Keep completed cues available for a save retry without running OCR again."""
+
+    def __init__(self, cause: OSError, pending: PendingSrt) -> None:
+        super().__init__(str(cause))
+        self.pending = pending
+
+
+def _finish_conversion(
+    *,
+    entries: list[SubtitleEntry],
+    output_srt: Path,
+    overwrite_paths: frozenset[Path],
+    processed_count: int,
+    device_used: str,
+    ruby_unresolved_count: int,
+    progress_callback: Callable[[ConversionProgressEvent], None] | None,
+    started_at: float,
+    cancel_event: threading.Event | None,
+    verbose: bool,
+    wide_total_rows: int | None = None,
+    tall_total_rows: int | None = None,
+    wide_total_unique: int | None = None,
+    tall_total_unique: int | None = None,
+    detector_output: Path | None = None,
+    detector_records: list[HybridDetectorRecord] | None = None,
+    corrector_output: Path | None = None,
+    correction_records: list[ConservativeCorrectionRecord] | None = None,
+) -> ConversionResult:
+    _raise_if_conversion_cancelled(cancel_event, stage="output write")
+    if not entries:
+        raise ValueError(
+            "OCR produced no usable subtitles. No output was saved. Check the SUP file or try another OCR mode."
+        )
+
+    def report(phase: str) -> None:
+        _emit_conversion_progress(
+            progress_callback,
+            started_at=started_at,
+            phase=phase,
+            total_rows=processed_count,
+            output_rows=len(entries),
+            wide_total_rows=wide_total_rows,
+            tall_total_rows=tall_total_rows,
+            wide_total_unique=wide_total_unique,
+            tall_total_unique=tall_total_unique,
+        )
+
+    detector_records = detector_records or []
+    correction_records = correction_records or []
+    fallback_count = sum(record.corrector_status == "fallback_baseline" for record in correction_records)
+    result = ConversionResult(
+        output_srt=output_srt,
+        processed_count=processed_count,
+        written_count=len(entries),
+        device_used=device_used,
+        detector_record_count=len(detector_records),
+        correction_record_count=len(correction_records),
+        correction_applied_count=sum(1 for record in correction_records if record.merged_changed),
+        correction_fallback_count=fallback_count,
+        ruby_unresolved_count=ruby_unresolved_count,
+    )
+    try:
+        report("write_started")
+        _raise_if_conversion_cancelled(cancel_event, stage="output write")
+        # Stage all files first. The stack publishes the SRT last, only if
+        # every write, flush and manifest publication has succeeded.
+        with ExitStack() as batch:
+            write_srt(entries, output_srt, overwrite=output_srt in overwrite_paths, batch=batch)
+            if detector_output is not None:
+                write_hybrid_detector_records(
+                    detector_output, detector_records,
+                    overwrite=detector_output in overwrite_paths, batch=batch,
+                )
+            if corrector_output is not None:
+                write_correction_records(
+                    corrector_output, correction_records,
+                    overwrite=corrector_output in overwrite_paths, batch=batch,
+                )
+            _raise_if_conversion_cancelled(cancel_event, stage="output write")
+            # Catch conflicts across the whole set before publishing any file.
+            # Each writer also checks atomically at publication time.
+            for path in (output_srt, detector_output, corrector_output):
+                if path is not None and path not in overwrite_paths and (path.exists() or path.is_symlink()):
+                    raise FileExistsError(f"Output already exists. Choose a different file name: {path}")
+    except OSError as exc:
+        raise SrtSaveError(exc, PendingSrt(entries, result)) from exc
+
+    report("finished")
+    if verbose:
+        logger.info(
+            "conversion finished: processed=%d written=%d detector_disagreements=%d correction_rows=%d correction_fallbacks=%d output=%s",
+            processed_count, len(entries), len(detector_records), len(correction_records), fallback_count, output_srt,
+        )
+    return result
 
 
 def _normalize_ocr_mode(ocr_mode: str) -> str:
@@ -1376,21 +1442,29 @@ def _managed_prepared_ocr_inputs(
     cancel_event: threading.Event | None = None,
 ) -> Iterator[list[_PreparedOCRInput]]:
     _raise_if_conversion_cancelled(cancel_event, stage="prepared-input collection")
+
+    def require_frames(prepared: list[_PreparedOCRInput]) -> list[_PreparedOCRInput]:
+        _raise_if_conversion_cancelled(cancel_event, stage="prepared-input collection")
+        if not prepared:
+            raise ValueError("No readable subtitles found. Check that the SUP file is complete and contains subtitles.")
+        return prepared
+
     if not _prepare_inputs_in_subprocess_enabled(use_temp_ocr_image_files):
-        yield _collect_prepared_ocr_inputs_inprocess(
+        prepared = _collect_prepared_ocr_inputs_inprocess(
             input_sup,
             max_items=max_items,
             enable_furigana_mask=enable_furigana_mask,
             verbose=verbose,
             cancel_event=cancel_event,
         )
+        yield require_frames(prepared)
         return
 
     with TemporaryDirectory(prefix="istots-prepared-inputs-") as temp_dir:
         spill_dir = Path(temp_dir)
         if verbose:
             logger.info("collecting prepared OCR inputs in subprocess: spill_dir=%s", spill_dir)
-        yield _collect_prepared_ocr_inputs_via_subprocess(
+        prepared = _collect_prepared_ocr_inputs_via_subprocess(
             input_sup,
             max_items=max_items,
             enable_furigana_mask=enable_furigana_mask,
@@ -1398,6 +1472,7 @@ def _managed_prepared_ocr_inputs(
             spill_dir=spill_dir,
             cancel_event=cancel_event,
         )
+        yield require_frames(prepared)
 
 
 def _collect_prepared_ocr_inputs(
@@ -1593,8 +1668,9 @@ def _recognize_prepared_inputs(
                 plan.unique_group_sizes[unique_index],
             )
         ocr_started = time.monotonic()
-        text = _recognize_single_image(backend, _prepared_image(item))
-        _raise_if_conversion_cancelled(cancel_event, stage=f"{branch_label} OCR")
+        image = _prepared_image(item)
+        with _cancellable_request(cancel_event, stage=f"{branch_label} OCR"):
+            text = _recognize_single_image(backend, image)
         recognized_unique.append(text)
         processed_rows += plan.unique_group_sizes[unique_index]
         if progress_started_at is not None:
@@ -1661,7 +1737,18 @@ def _read_paddle_16(
         logger.info("Paddle 1.6 ruby fallback: %d rows", len(ruby_inputs))
     _raise_if_conversion_cancelled(cancel_event, stage="Paddle 1.6 confirmation")
     if backend_config.engine is OCREngine.HF:
-        model_path = ensure_local_model(RUBY_HF_MODEL_ID)
+        # Older installations and local --model-id paths may have only the
+        # primary model. An optional second read must not discard primary OCR.
+        ruby_model = os.getenv("ISTOTS_HF_RUBY_MODEL_ID", "").strip() or RUBY_HF_MODEL_ID
+        try:
+            model_path = ensure_local_model(ruby_model)
+        except (OSError, RuntimeError, ValueError) as exc:
+            logger.warning(
+                "Paddle 1.6 is unavailable. Keeping the primary OCR for %d tagged rows. "
+                "Run 'istots setup --with-hf-fallback' or set ISTOTS_HF_RUBY_MODEL_ID. %s",
+                len(ruby_inputs), exc,
+            )
+            return []
         if backend_config.model_id in (RUBY_HF_MODEL_ID, str(model_path)):
             return []
         config = replace(
@@ -1673,12 +1760,23 @@ def _read_paddle_16(
             role="ocr-compare",
             overrides=overrides,
         )
-    with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
-        reads = _recognize_prepared_inputs(
-            pending, backend=backend, verbose=verbose,
-            branch_label="detector-cross-version" if comparisons else "ruby-fallback",
-            cancel_event=cancel_event,
+    try:
+        with _managed_ocr_backend(config, allow_hf_auto_cpu_fallback=False, verbose=verbose) as (backend, _):
+            reads = _recognize_prepared_inputs(
+                pending, backend=backend, verbose=verbose,
+                branch_label="detector-cross-version" if comparisons else "ruby-fallback",
+                cancel_event=cancel_event,
+            )
+    except ConversionCancelledError:
+        raise
+    except (RuntimeError, OSError, ValueError) as exc:
+        _raise_if_conversion_cancelled(cancel_event, stage="Paddle 1.6 confirmation")
+        if comparisons:
+            raise
+        logger.warning(
+            "Paddle 1.6 retry failed. Keeping the primary OCR for %d tagged rows. %s", len(ruby_inputs), exc,
         )
+        return []
     ruby_count = len(ruby_inputs)
     for item, text in zip(ruby_inputs, reads[:ruby_count], strict=True):
         if text.strip() and not _RUBY_TAG.search(text):
@@ -1723,6 +1821,7 @@ def _screen_with_japanese_detector(
     verbose: bool,
     cancel_event: threading.Event | None,
 ) -> tuple[list[HybridDetectorRecord], list[_PreparedOCRInput], list[str]]:
+    _raise_if_conversion_cancelled(cancel_event, stage="CPT-flex detector setup")
     with cpt_flex_backend(profile=profile) as backend:
         cpt_texts = _recognize_prepared_inputs(
             prepared_inputs, backend=backend, verbose=verbose, branch_label="detector-cpt-flex",
@@ -1814,6 +1913,7 @@ def _build_detector_surface_records(
         detector_backend_config=detector_backend_config,
         paddle_runtime_overrides=paddle_runtime_overrides,
         verbose=verbose,
+        cancel_event=cancel_event,
     )
     merged_records = _merge_detector_surface_records(
         primary_records=detector_records,
@@ -1838,10 +1938,12 @@ def _build_p2_meaningful_temp0_records(
     detector_backend_config: OCRBackendConfig,
     paddle_runtime_overrides: PaddleOCRVLRuntimeOverrides,
     verbose: bool,
+    cancel_event: threading.Event | None = None,
 ) -> list[HybridDetectorRecord]:
     if not prepared_inputs:
         return []
 
+    _raise_if_conversion_cancelled(cancel_event, stage="wider detection")
     baseline_by_index = dict(zip((item.index for item in prepared_inputs), baseline_texts, strict=True))
     detector_records: list[HybridDetectorRecord] = []
     config = _build_paddle_backend_config(
@@ -1859,6 +1961,7 @@ def _build_p2_meaningful_temp0_records(
             backend=backend,
             verbose=verbose,
             branch_label="detector-p2_meaningful_temp0",
+            cancel_event=cancel_event,
         )
         for item, option_text in zip(prepared_inputs, option_texts, strict=True):
             baseline_text = baseline_by_index[item.index]
@@ -2152,7 +2255,9 @@ def _apply_conservative_corrections(
     runtime_binary_path: Path | None,
     runtime_host: str,
     verbose: bool,
+    cancel_event: threading.Event | None = None,
 ) -> list[ConservativeCorrectionRecord]:
+    _raise_if_conversion_cancelled(cancel_event, stage="correction")
     if not detector_records:
         return []
 
@@ -2164,6 +2269,7 @@ def _apply_conservative_corrections(
             runtime_binary_path=runtime_binary_path,
             runtime_host=runtime_host,
             verbose=verbose,
+            cancel_event=cancel_event,
         )
     if corrector_config.mode is CorrectorMode.GEMINI:
         return _apply_gemini_corrections(
@@ -2171,6 +2277,7 @@ def _apply_conservative_corrections(
             detector_records=detector_records,
             corrector_config=corrector_config,
             verbose=verbose,
+            cancel_event=cancel_event,
         )
     raise AssertionError(f"unhandled corrector mode: {corrector_config.mode}")
 
@@ -2183,6 +2290,7 @@ def _apply_local_qwen_corrections(
     runtime_binary_path: Path | None,
     runtime_host: str,
     verbose: bool,
+    cancel_event: threading.Event | None = None,
 ) -> list[ConservativeCorrectionRecord]:
     if corrector_config.local_model_path is None or corrector_config.local_mmproj_path is None:
         raise RuntimeError("qwen-local correction requires explicit corrector model and mmproj paths")
@@ -2221,11 +2329,13 @@ def _apply_local_qwen_corrections(
             backend=corrector_backend,
             verbose=verbose,
             branch_label="corrector-qwen-local",
+            cancel_event=cancel_event,
         )
 
     corrector_name = corrector_name_for_config(corrector_config)
     records: list[ConservativeCorrectionRecord] = []
     for detector_record, corrector_text in zip(detector_records, corrector_texts, strict=True):
+        _raise_if_conversion_cancelled(cancel_event, stage="Qwen correction")
         prompt_style = corrector_prompt_for_shape(corrector_config, detector_record.shape)[1]
         records.append(
             _build_correction_record(
@@ -2252,6 +2362,7 @@ def _apply_gemini_corrections(
     detector_records: list[HybridDetectorRecord],
     corrector_config: CorrectorConfig,
     verbose: bool,
+    cancel_event: threading.Event | None = None,
 ) -> list[ConservativeCorrectionRecord]:
     prepared_by_index = {item.index: item for item in prepared_inputs}
     corrector_name = corrector_name_for_config(corrector_config)
@@ -2262,6 +2373,7 @@ def _apply_gemini_corrections(
     unique_group_sizes: list[int] = []
 
     for detector_record in detector_records:
+        _raise_if_conversion_cancelled(cancel_event, stage="Gemini correction")
         prepared = prepared_by_index[detector_record.index]
         key = (_prepared_identity_key(prepared), detector_record.shape)
         unique_index = key_to_unique_index.get(key)
@@ -2282,6 +2394,7 @@ def _apply_gemini_corrections(
         prepared_by_index=prepared_by_index,
         corrector_config=corrector_config,
         verbose=verbose,
+        cancel_event=cancel_event,
     )
     fallback_count = sum(1 for outcome in unique_responses if outcome.status == "fallback_baseline")
     if fallback_count:
@@ -2290,6 +2403,7 @@ def _apply_gemini_corrections(
             fallback_count,
         )
     for detector_record, unique_index in zip(detector_records, record_to_unique_index, strict=True):
+        _raise_if_conversion_cancelled(cancel_event, stage="Gemini correction")
         outcome = unique_responses[unique_index]
         if outcome.status == "fallback_baseline":
             records.append(
@@ -2313,12 +2427,36 @@ def _apply_gemini_corrections(
     return records
 
 
+class _GeminiAbortEvent(threading.Event):
+    """Let workers observe user cancellation without marking a failed job cancelled."""
+
+    def __init__(self, cancel_event: threading.Event | None) -> None:
+        super().__init__()
+        self._cancel_event = cancel_event
+
+    def is_set(self) -> bool:
+        return super().is_set() or (self._cancel_event is not None and self._cancel_event.is_set())
+
+    def wait(self, timeout: float | None = None) -> bool:
+        if self._cancel_event is None:
+            return super().wait(timeout)
+        # Wait directly on the user signal, checking for peer failures between waits.
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while not self.is_set():
+            remaining = 0.1 if deadline is None else deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            self._cancel_event.wait(min(remaining, 0.1))
+        return True
+
+
 def _collect_gemini_correction_responses(
     *,
     unique_records: list[HybridDetectorRecord],
     prepared_by_index: dict[int, _PreparedOCRInput],
     corrector_config: CorrectorConfig,
     verbose: bool,
+    cancel_event: threading.Event | None = None,
 ) -> list[_GeminiCorrectionOutcome]:
     if not unique_records:
         return []
@@ -2333,37 +2471,38 @@ def _collect_gemini_correction_responses(
             len(unique_records),
             worker_count,
         )
-    if worker_count < 2:
-        return [
-            _run_gemini_correction_task(
-                detector_record=detector_record,
-                prepared=prepared_by_index[detector_record.index],
-                corrector_config=corrector_config,
-                verbose=verbose,
-                abort_event=None,
-            )
-            for detector_record in unique_records
-        ]
+    abort_event = _GeminiAbortEvent(cancel_event) if worker_count >= 2 else cancel_event
 
-    abort_event = threading.Event()
-    unique_responses: list[_GeminiCorrectionOutcome | None] = [None] * len(unique_records)
-    with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="istots-gemini") as executor:
-        future_to_index = {
-            executor.submit(
-                _run_gemini_correction_task,
+    def run_record(detector_record: HybridDetectorRecord) -> _GeminiCorrectionOutcome:
+        with _cancellable_request(cancel_event, stage="Gemini correction"):
+            return _run_gemini_correction_task(
                 detector_record=detector_record,
                 prepared=prepared_by_index[detector_record.index],
                 corrector_config=corrector_config,
                 verbose=verbose,
                 abort_event=abort_event,
-            ): unique_index
-            for unique_index, detector_record in enumerate(unique_records)
-        }
+            )
+
+    if worker_count < 2:
+        return [run_record(record) for record in unique_records]
+
+    assert abort_event is not None
+    unique_responses: list[_GeminiCorrectionOutcome | None] = [None] * len(unique_records)
+    with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="istots-gemini") as executor:
+        # Keep only the active batch in flight. A cancelled job must never start queued requests.
+        future_to_index = {}
+        next_index = 0
         try:
-            for future in as_completed(future_to_index):
-                unique_index = future_to_index[future]
-                unique_responses[unique_index] = future.result()
-        except Exception:
+            while next_index < len(unique_records) or future_to_index:
+                while next_index < len(unique_records) and len(future_to_index) < worker_count:
+                    _raise_if_conversion_cancelled(cancel_event, stage="Gemini correction")
+                    future = executor.submit(run_record, unique_records[next_index])
+                    future_to_index[future] = next_index
+                    next_index += 1
+                done, _ = wait(future_to_index, return_when=FIRST_COMPLETED)
+                for future in done:
+                    unique_responses[future_to_index.pop(future)] = future.result()
+        except BaseException:
             abort_event.set()
             for future in future_to_index:
                 future.cancel()
@@ -2429,12 +2568,26 @@ def _build_correction_record(
     corrector_text: str,
     corrector_reasoning_content: str,
 ) -> ConservativeCorrectionRecord:
+    if not isinstance(corrector_text, str) or not corrector_text.strip():
+        return _build_failed_correction_record(
+            detector_record=detector_record,
+            corrector_name=corrector_name,
+            corrector_prompt_style=corrector_prompt_style,
+            error_message="empty_or_incomplete_correction",
+        )
     anchor_rows = build_focus_context(detector_record.baseline_text, detector_record.option_text)
     merged = apply_union_anchor_merge(
         detector_record.baseline_text,
         corrector_text,
         anchor_rows,
     )
+    if not merged.merged_text.strip():
+        return _build_failed_correction_record(
+            detector_record=detector_record,
+            corrector_name=corrector_name,
+            corrector_prompt_style=corrector_prompt_style,
+            error_message="empty_merged_text",
+        )
     return ConservativeCorrectionRecord(
         index=detector_record.index,
         raw_index=detector_record.raw_index,

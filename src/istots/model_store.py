@@ -11,6 +11,7 @@ from istots.runtime_diagnostics import append_runtime_diagnostic_event
 DEFAULT_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.8"
 RUBY_HF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.6"
 DEFAULT_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.8-GGUF"
+GGUF_MODEL_ID_ENV = "ISTOTS_GGUF_MODEL_ID"
 DEFAULT_GGUF_FILENAME = "PaddleOCR-VL-1.8-GGUF.gguf"
 DEFAULT_GGUF_MMPROJ_FILENAME = "PaddleOCR-VL-1.8-GGUF-mmproj.gguf"
 DETECTOR_GGUF_MODEL_ID = "PaddlePaddle/PaddleOCR-VL-1.6-GGUF"
@@ -250,7 +251,7 @@ def _download_pinned_bundle(
     return target, _verify_pinned_snapshot_files(target=target, bundle=bundle)
 
 
-def resolve_local_model_path(model_id: str) -> Path:
+def resolve_local_model_path(model_id: str, *, setup_command: str | None = None) -> Path:
     direct = Path(model_id).expanduser()
     if direct.exists():
         return direct.resolve()
@@ -268,13 +269,15 @@ def resolve_local_model_path(model_id: str) -> Path:
         ).absolute()
     except LocalEntryNotFoundError as exc:
         raise RuntimeError(
-            f"Model is not available locally in {default_hf_cache_dir()}: {model_id}. Run `{_setup_command(model_id)}` first."
+            f"Model is not available locally in {default_hf_cache_dir()}: {model_id}. "
+            f"Run `{setup_command or _setup_command(model_id)}` first."
         ) from exc
     if bundle:
         missing = [name for name in bundle.file_hashes if not (target / name).is_file()]
         if missing:
             raise RuntimeError(
-                f"Model cache is incomplete for {model_id}: {', '.join(missing)}. Run `{_setup_command(model_id)}`."
+                f"Model cache is incomplete for {model_id}: {', '.join(missing)}. "
+                f"Run `{setup_command or _setup_command(model_id)}`."
             )
     return target
 
@@ -461,7 +464,7 @@ def setup_default_runtime_assets(
                 force=force,
                 cancel_callback=cancel_callback,
             )
-            if is_default_pinned_hf_model(hf_model_id):
+            if hf_model_id != RUBY_HF_MODEL_ID:
                 _download_pinned_bundle(
                     bundle=RUBY_HF_MODEL_BUNDLE, force=force, cancel_callback=cancel_callback
                 )

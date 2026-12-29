@@ -5,6 +5,7 @@ import getpass
 import logging
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Sequence
 
@@ -57,6 +58,7 @@ from istots.corrector import (
 )
 from istots.model_store import (
     DEFAULT_GGUF_MODEL_ID,
+    GGUF_MODEL_ID_ENV,
     DEFAULT_MODEL_ID,
     DEFAULT_QWEN_CORRECTOR_MMPROJ_FILENAME,
     DEFAULT_QWEN_CORRECTOR_MODEL_FILENAME,
@@ -760,7 +762,8 @@ def _add_setup_arguments(parser: argparse.ArgumentParser) -> None:
         default=DEFAULT_GGUF_MODEL_ID,
         help=(
             "GGUF model ID to download for the llama.cpp path "
-            f"(default: {DEFAULT_GGUF_MODEL_ID})"
+            f"(default: {DEFAULT_GGUF_MODEL_ID}). Set {GGUF_MODEL_ID_ENV} to the same "
+            "ID to use a custom bundle when running the CLI or GUI."
         ),
     )
     parser.add_argument(
@@ -1171,6 +1174,11 @@ def run_setup(args: argparse.Namespace) -> int:
                 "GGUF runtime setup uses custom values; revision pinning and artifact hash "
                 "verification remain user-managed for this bundle."
             )
+            logger.info(
+                "Set %s=%s in the environment before starting the CLI or GUI to use this GGUF bundle.",
+                GGUF_MODEL_ID_ENV,
+                args.gguf_model_id,
+            )
         if result.custom_qwen_bundle:
             logger.info(
                 "Qwen corrector setup uses custom values; revision pinning and artifact hash "
@@ -1228,7 +1236,7 @@ def run_auth(args: argparse.Namespace) -> int:
         if result.backend_name is not None:
             print(f"Gemini API key deleted from keyring backend: {result.backend_name}")
         else:
-            print("Gemini API key deleted.")
+            print("No Gemini API key was stored in the keyring.")
         return 0
     if result.action == "status" and result.status is not None:
         status = result.status
@@ -1444,6 +1452,9 @@ def run_smoke(args: argparse.Namespace) -> int:
         if plan.created_temporary_output_dir:
             logging.getLogger(__name__).error("retained temporary smoke artifacts at %s", plan.output_dir)
         return overwrite_check
+    if not args.force and plan.convert_plan.existing_output_artifacts:
+        approved = frozenset(plan.convert_plan.existing_output_artifacts)
+        plan = replace(plan, convert_plan=replace(plan.convert_plan, overwrite_paths=approved))
 
     if not args.quiet:
         logging.getLogger(__name__).info("using primary OCR engine: llama-server (mode=%s profile=%s)", plan.convert_plan.ocr_mode, plan.convert_plan.paddle_runtime_overrides.profile)
@@ -1608,6 +1619,8 @@ def _run_convert_impl(args: argparse.Namespace, parser: argparse.ArgumentParser)
     )
     if overwrite_check != 0:
         return overwrite_check
+    if not args.force and plan.existing_output_artifacts:
+        plan = replace(plan, overwrite_paths=frozenset(plan.existing_output_artifacts))
 
     if not args.quiet and plan.engine == "hf" and plan.resolved_hf_model_path is not None:
         logging.getLogger(__name__).info("using HF fallback model: %s", plan.resolved_hf_model_path)

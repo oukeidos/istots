@@ -182,6 +182,9 @@ class LlamaServerOCRBackend:
 
     def recognize(self, image: Image.Image) -> str:
         result = self._recognize_once(image, prompt_text=self.prompt_text)
+        if self.role == "corrector" and result.finish_reason not in (None, "stop"):
+            # Signal an unusable correction for just this row, preserving batch order.
+            return ""
         if (
             is_main_ocr_length_fallback_eligible(role=self.role, prompt_text=self.prompt_text)
             and result.finish_reason == "length"

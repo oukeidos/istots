@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from istots import pipeline
+from istots import pipeline, srt_writer
 from istots.corrector import (
     CorrectorConfig,
     CorrectorMode,
@@ -155,7 +155,7 @@ def test_convert_sup_to_srt_releases_backend_on_success(monkeypatch, tmp_path: P
             FakeBackend.instances.append(self)
 
         def recognize_batch(self, images):
-            return []
+            return ["read"] * len(images)
 
         def clear_device_cache(self) -> None:
             return None
@@ -163,26 +163,14 @@ def test_convert_sup_to_srt_releases_backend_on_success(monkeypatch, tmp_path: P
         def close(self) -> None:
             self.closed = True
 
-    def fake_iter_sup_window_frames(*args, **kwargs):
-        if kwargs.get("on_total") is not None:
-            kwargs["on_total"](0)
-        return iter([])
-
-    def fake_write_srt(entries, path):
-        path.write_text("", encoding="utf-8")
-
+    row = _prepared_input(index=0, image=Image.new("RGB", (2, 2)))
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: FakeBackend())
-    monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", fake_write_srt)
+    monkeypatch.setattr(pipeline, "iter_sup_window_frames", lambda *a, **kw: iter([row]))
 
-    result = pipeline.convert_sup_to_srt(
-        input_sup=input_sup,
-        output_srt=output_srt,
-        verbose=False,
-    )
+    result = pipeline.convert_sup_to_srt(input_sup=input_sup, output_srt=output_srt, verbose=False)
 
-    assert result.written_count == 0
+    assert result.written_count == 1
     assert FakeBackend.instances[0].closed
 
 
@@ -227,7 +215,6 @@ def test_convert_sup_to_srt_releases_backend_on_error(monkeypatch, tmp_path: Pat
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: FakeBackend())
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: None)
 
     with pytest.raises(RuntimeError, match="boom"):
         pipeline.convert_sup_to_srt(
@@ -266,7 +253,7 @@ def test_convert_sup_to_srt_applies_furigana_mask_when_enabled(monkeypatch, tmp_
 
         def recognize_batch(self, images):
             FakeBackend.captured.extend(images)
-            return [""]
+            return ["read"]
 
         def clear_device_cache(self) -> None:
             return None
@@ -282,7 +269,6 @@ def test_convert_sup_to_srt_applies_furigana_mask_when_enabled(monkeypatch, tmp_
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: FakeBackend())
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: None)
     monkeypatch.setattr(
         pipeline,
         "build_furigana_masks",
@@ -325,7 +311,7 @@ def test_convert_sup_to_srt_skips_furigana_mask_when_disabled(monkeypatch, tmp_p
 
         def recognize_batch(self, images):
             FakeBackend.captured.extend(images)
-            return [""]
+            return ["read"]
 
         def clear_device_cache(self) -> None:
             return None
@@ -347,7 +333,6 @@ def test_convert_sup_to_srt_skips_furigana_mask_when_disabled(monkeypatch, tmp_p
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: FakeBackend())
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: None)
     monkeypatch.setattr(pipeline, "build_furigana_masks", fake_build)
 
     pipeline.convert_sup_to_srt(
@@ -575,7 +560,7 @@ def test_convert_sup_to_srt_uses_subprocess_prepared_inputs_when_enabled(monkeyp
 
     class FakeBackend:
         def recognize_batch(self, images):
-            return [""]
+            return ["read"]
 
         def clear_device_cache(self) -> None:
             return None
@@ -590,7 +575,6 @@ def test_convert_sup_to_srt_uses_subprocess_prepared_inputs_when_enabled(monkeyp
         lambda *args, **kwargs: subprocess_calls.__setitem__("count", subprocess_calls["count"] + 1) or prepared_inputs,
     )
     monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: FakeBackend())
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
 
     result = pipeline.convert_sup_to_srt(
@@ -848,7 +832,7 @@ def test_convert_sup_to_srt_builds_hf_backend_config(monkeypatch, tmp_path: Path
 
     class FakeBackend:
         def recognize_batch(self, images):
-            return []
+            return ["read"] * len(images)
 
         def clear_device_cache(self) -> None:
             return None
@@ -858,8 +842,8 @@ def test_convert_sup_to_srt_builds_hf_backend_config(monkeypatch, tmp_path: Path
 
     def fake_iter_sup_window_frames(*args, **kwargs):
         if kwargs.get("on_total") is not None:
-            kwargs["on_total"](0)
-        return iter([])
+            kwargs["on_total"](1)
+        return iter([_prepared_input(index=0, image=Image.new("RGB", (2, 2)))])
 
     def fake_create_backend(config: OCRBackendConfig):
         captured.append(config)
@@ -868,7 +852,6 @@ def test_convert_sup_to_srt_builds_hf_backend_config(monkeypatch, tmp_path: Path
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -910,7 +893,7 @@ def test_convert_sup_to_srt_retries_backend_init_on_auto_gpu_failure(monkeypatch
 
     class FakeBackend:
         def recognize_batch(self, images):
-            return []
+            return ["read"] * len(images)
 
         def clear_device_cache(self) -> None:
             return None
@@ -920,8 +903,8 @@ def test_convert_sup_to_srt_retries_backend_init_on_auto_gpu_failure(monkeypatch
 
     def fake_iter_sup_window_frames(*args, **kwargs):
         if kwargs.get("on_total") is not None:
-            kwargs["on_total"](0)
-        return iter([])
+            kwargs["on_total"](1)
+        return iter([_prepared_input(index=0, image=Image.new("RGB", (2, 2)))])
 
     def fake_create_backend(config: OCRBackendConfig):
         calls.append(config)
@@ -932,7 +915,6 @@ def test_convert_sup_to_srt_retries_backend_init_on_auto_gpu_failure(monkeypatch
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "gpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -1080,9 +1062,9 @@ def test_convert_sup_to_srt_fast_mode_partitions_rows_and_restores_order(
         created_roles.append(config.role)
         return FakeBackend(config.role)
 
-    def fake_write_srt(entries, path):
+    def fake_write_srt(entries, path, **kw):
         written_entries.extend(entries)
-        path.write_text("", encoding="utf-8")
+        srt_writer.write_srt(entries, path, **kw)
 
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
@@ -1172,9 +1154,9 @@ def test_convert_sup_to_srt_fast_mode_uses_hf_min_pixels_on_non_tall_only(
         created_configs.append(config)
         return FakeBackend(config.role)
 
-    def fake_write_srt(entries, path):
+    def fake_write_srt(entries, path, **kw):
         written_entries.extend(entries)
-        path.write_text("", encoding="utf-8")
+        srt_writer.write_srt(entries, path, **kw)
 
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
@@ -1283,7 +1265,6 @@ def test_convert_sup_to_srt_writes_hybrid_detector_manifest(monkeypatch, tmp_pat
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -1422,7 +1403,6 @@ def test_convert_sup_to_srt_detector_family_addon_appends_agreement_rows(monkeyp
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", lambda config: FakeBackend(config.role))
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -1548,7 +1528,6 @@ def test_convert_sup_to_srt_wider_detector_merges_p2_surface_rows(monkeypatch, t
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -1656,7 +1635,6 @@ def test_convert_sup_to_srt_detector_family_addon_can_attach_to_wider_surface(mo
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -1790,7 +1768,6 @@ def test_convert_sup_to_srt_wider_detector_reuses_exact_duplicate_images(monkeyp
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -1934,7 +1911,6 @@ def test_convert_sup_to_srt_wider_detector_family_addon_reuses_exact_duplicate_i
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -2301,9 +2277,9 @@ def test_convert_sup_to_srt_applies_local_conservative_correction(monkeypatch, t
         created_configs.append(config)
         return FakeBackend(config.role)
 
-    def fake_write_srt(entries, path):
+    def fake_write_srt(entries, path, **kw):
         written_entries.extend(entries)
-        path.write_text("", encoding="utf-8")
+        srt_writer.write_srt(entries, path, **kw)
 
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
@@ -2380,7 +2356,7 @@ def test_convert_sup_to_srt_applies_paddle_ctx_size_override(monkeypatch, tmp_pa
             self.role = role
 
         def recognize_batch(self, images):
-            return [""]
+            return ["read"]
 
         def clear_device_cache(self) -> None:
             return None
@@ -2400,7 +2376,6 @@ def test_convert_sup_to_srt_applies_paddle_ctx_size_override(monkeypatch, tmp_pa
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -2437,7 +2412,7 @@ def test_convert_sup_to_srt_applies_default_paddle_ctx_size(monkeypatch, tmp_pat
             self.role = role
 
         def recognize_batch(self, images):
-            return [""]
+            return ["read"]
 
         def clear_device_cache(self) -> None:
             return None
@@ -2457,7 +2432,6 @@ def test_convert_sup_to_srt_applies_default_paddle_ctx_size(monkeypatch, tmp_pat
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -2526,7 +2500,6 @@ def test_convert_sup_to_srt_applies_qwen_mmproj_offload_override_when_requested(
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -2597,9 +2570,9 @@ def test_convert_sup_to_srt_applies_gemini_tall_prompt_gating(monkeypatch, tmp_p
         created_roles.append(config.role)
         return FakeBackend(config.role)
 
-    def fake_write_srt(entries, path):
+    def fake_write_srt(entries, path, **kw):
         written_entries.extend(entries)
-        path.write_text("", encoding="utf-8")
+        srt_writer.write_srt(entries, path, **kw)
 
     def fake_request_gemini_correction(*, config, image, shape, verbose=False, abort_event=None):
         gemini_calls.append(shape)
@@ -2723,7 +2696,6 @@ def test_convert_sup_to_srt_detector_reuses_exact_duplicate_images_within_branch
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -2825,7 +2797,6 @@ def test_convert_sup_to_srt_qwen_corrector_reuses_exact_duplicate_images(monkeyp
     monkeypatch.setattr(pipeline, "resolve_hf_device", lambda preferred_device: "cpu")
     monkeypatch.setattr(pipeline, "create_ocr_backend", fake_create_backend)
     monkeypatch.setattr(pipeline, "iter_sup_window_frames", fake_iter_sup_window_frames)
-    monkeypatch.setattr(pipeline, "write_srt", lambda entries, path: path.write_text("", encoding="utf-8"))
 
     result = pipeline.convert_sup_to_srt(
         input_sup=input_sup,
@@ -3128,9 +3099,9 @@ def test_convert_sup_to_srt_keeps_baseline_for_failed_gemini_rows(monkeypatch, t
     def fake_create_backend(config: OCRBackendConfig):
         return FakeBackend(config.role)
 
-    def fake_write_srt(entries, path):
+    def fake_write_srt(entries, path, **kw):
         written_entries.extend(entries)
-        path.write_text("", encoding="utf-8")
+        srt_writer.write_srt(entries, path, **kw)
 
     def fake_request_gemini_correction(*, config, image, shape, verbose=False, abort_event=None):
         if shape == "wide":

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.1] - 2026-12-30
+
+- Protects SRT files, detector manifests and correction manifests from unexpected overwrites. Conversion stops if any output fails to sync to disk.
+- Lets you retry a failed GUI save under a new name without repeating OCR or paid correction requests. Long filenames no longer leave the GUI showing the wrong input.
+- Rejects truncated SUP streams and empty conversions before writing any output, even with `--force`.
+- Restores subtitles split across multiple PGS packets and handles forced subtitles separately from cropped images.
+- Preserves the original OCR text when Gemini or Qwen returns an unusable correction. Retries interrupted Gemini responses and ignores invalid cached replies.
+- Stops new correction requests and retries after cancellation. Requests already in progress may still finish.
+- Verifies Gemini key deletion and distinguishes a missing key from a keyring failure.
+- Lets the CLI and GUI use a custom Paddle GGUF bundle selected with `ISTOTS_GGUF_MODEL_ID`.
+- Includes Paddle 1.6 in HF setup for custom primary models. If a second read is unavailable, conversion keeps the original text and reports how many rows still contain ruby annotations.
+
 ## [0.7.0] - 2026-12-27
 
 - Adds an optional desktop app with drag-and-drop SUP to SRT conversion, progress tracking and cancellation.

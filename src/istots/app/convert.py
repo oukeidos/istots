@@ -364,6 +364,7 @@ class ConvertResult:
     correction_record_count: int = 0
     correction_applied_count: int = 0
     correction_fallback_count: int = 0
+    ruby_unresolved_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -441,6 +442,7 @@ class ConvertExecutionPlan:
     use_temp_ocr_image_files: bool
     existing_output_artifacts: tuple[Path, ...]
     resolved_hf_model_path: Path | None = None
+    overwrite_paths: frozenset[Path] = frozenset()
 
     @property
     def corrector_mode(self) -> CorrectorMode | None:
@@ -539,6 +541,7 @@ def plan_convert_request(request: ConvertRequest) -> ConvertExecutionPlan:
         ),
         use_temp_ocr_image_files=request.use_temp_ocr_image_files,
         existing_output_artifacts=existing_output_artifacts,
+        overwrite_paths=frozenset(existing_output_artifacts) if request.force else frozenset(),
         resolved_hf_model_path=resolved_hf_model_path,
     )
 
@@ -553,6 +556,7 @@ def execute_convert_plan(
     result = pipeline.convert_sup_to_srt(
         input_sup=plan.input_sup,
         output_srt=plan.output_srt,
+        overwrite_paths=plan.overwrite_paths,
         hf_device=plan.hf_device,
         hf_dtype=plan.hf_dtype,
         engine=plan.engine,
@@ -575,6 +579,10 @@ def execute_convert_plan(
         progress_callback=progress_callback,
         cancel_event=cancel_event,
     )
+    return convert_result_from_pipeline(result)
+
+
+def convert_result_from_pipeline(result: pipeline.ConversionResult) -> ConvertResult:
     return ConvertResult(
         output_srt=result.output_srt,
         processed_count=getattr(result, "processed_count", getattr(result, "written_count", 0)),
@@ -584,6 +592,7 @@ def execute_convert_plan(
         correction_record_count=getattr(result, "correction_record_count", 0),
         correction_applied_count=getattr(result, "correction_applied_count", 0),
         correction_fallback_count=getattr(result, "correction_fallback_count", 0),
+        ruby_unresolved_count=getattr(result, "ruby_unresolved_count", 0),
     )
 
 

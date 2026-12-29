@@ -247,7 +247,7 @@ def test_request_gemini_one_waits_for_existing_cache_lease(monkeypatch, tmp_path
                 "elapsed_sec": 0.2,
                 "text": "cached-result",
                 "reasoning_content": "",
-                "response": {"candidates": []},
+                "response": {"candidates": [{"content": {"parts": [{"text": "cached-result"}]}}]},
                 "cache_hit": False,
                 "cache_key": cache_key,
                 "request_meta": {},

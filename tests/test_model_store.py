@@ -86,8 +86,10 @@ def test_setup_default_runtime_assets_downloads_and_materializes_without_hf_by_d
     }
 
 
+@pytest.mark.parametrize("model_id", [model_store.DEFAULT_MODEL_ID, "org/custom-model"])
 def test_setup_default_runtime_assets_optionally_downloads_hf_fallback(
     monkeypatch,
+    model_id,
     cpt_downloads,
     tmp_path: Path,
 ) -> None:
@@ -130,6 +132,7 @@ def test_setup_default_runtime_assets_optionally_downloads_hf_fallback(
     artifacts = model_store.setup_default_runtime_assets(
         force=True,
         with_hf_fallback=True,
+        hf_model_id=model_id,
     )
 
     assert artifacts.hf_model_dir == hf_dir
@@ -138,7 +141,7 @@ def test_setup_default_runtime_assets_optionally_downloads_hf_fallback(
         dict(bundle=model_store.CPT_FLEX_BUNDLE, force=True, cancel_callback=None),
     ]
     assert calls["download_model"] == {
-        "model_id": model_store.DEFAULT_MODEL_ID,
+        "model_id": model_id,
         "models_dir": None,
         "force": True,
         "cancel_callback": None,

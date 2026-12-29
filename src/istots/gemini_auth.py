@@ -139,11 +139,28 @@ def set_gemini_api_key(api_key: str) -> str:
 
 
 def delete_gemini_api_key() -> str | None:
-    keyring_module, backend_name = _require_keyring()
+    """Return the backend after verified removal, or None if the entry was already absent."""
+    keyring_module, backend_name = _inspect_keyring()
+    if keyring_module is None or backend_name is None:
+        raise GeminiAuthError("A usable keyring backend is not available. Restore keyring access and retry deletion.")
+
+    # Backend errors may contain credentials. Only expose the stage that failed.
+    entry = (GEMINI_KEYRING_SERVICE, GEMINI_KEYRING_USERNAME)
     try:
-        keyring_module.delete_password(GEMINI_KEYRING_SERVICE, GEMINI_KEYRING_USERNAME)
+        if keyring_module.get_password(*entry) is None:
+            return None
     except Exception:
-        pass
+        raise GeminiAuthError("Could not check the Gemini API key in the keyring. Check access and retry.") from None
+    try:
+        keyring_module.delete_password(*entry)
+    except Exception:
+        raise GeminiAuthError("Could not delete the Gemini API key from the keyring. Check access and retry.") from None
+    try:
+        still_present = keyring_module.get_password(*entry) is not None
+    except Exception:
+        raise GeminiAuthError("Could not verify Gemini API key deletion. Check the keyring and retry.") from None
+    if still_present:
+        raise GeminiAuthError("The Gemini API key is still present. Check the keyring and retry deletion.")
     return backend_name
 
 

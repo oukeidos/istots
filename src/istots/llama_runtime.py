@@ -14,6 +14,7 @@ import urllib.request
 import uuid
 from dataclasses import dataclass
 from enum import StrEnum
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ from istots.model_store import (
     DEFAULT_GGUF_FILENAME,
     DEFAULT_GGUF_MODEL_ID,
     DEFAULT_GGUF_MMPROJ_FILENAME,
+    GGUF_MODEL_ID_ENV,
     resolve_local_model_path,
 )
 from istots.windows_subprocess import hidden_windows_subprocess_kwargs
@@ -1012,11 +1014,23 @@ def resolve_llama_server_role_assets(
             role=normalized_role, model_path=folder / DETECTOR_GGUF_FILENAME,
             mmproj_path=folder / DETECTOR_GGUF_MMPROJ_FILENAME,
         )
-    gguf_dir = resolve_local_model_path(DEFAULT_GGUF_MODEL_ID)
-    model_path = (gguf_dir / DEFAULT_GGUF_FILENAME).resolve()
-    base_mmproj_path = (gguf_dir / DEFAULT_GGUF_MMPROJ_FILENAME).resolve()
+    model_id = os.environ.get(GGUF_MODEL_ID_ENV, "").strip() or DEFAULT_GGUF_MODEL_ID
+    if model_id in (DEFAULT_GGUF_MODEL_ID, DETECTOR_GGUF_MODEL_ID):
+        gguf_dir = resolve_local_model_path(model_id)
+    else:
+        setup_command = f"istots setup --gguf-model-id {model_id}"
+        gguf_dir = resolve_local_model_path(model_id, setup_command=setup_command)
+        for name in (DEFAULT_GGUF_FILENAME, DEFAULT_GGUF_MMPROJ_FILENAME):
+            if not (gguf_dir / name).is_file():
+                raise RuntimeError(f"Missing GGUF asset for {model_id}: {name}. Run `{setup_command}`.")
+    if model_id == DETECTOR_GGUF_MODEL_ID:
+        model_path = (gguf_dir / DETECTOR_GGUF_FILENAME).resolve()
+        base_mmproj_path = (gguf_dir / DETECTOR_GGUF_MMPROJ_FILENAME).resolve()
+    else:
+        model_path = (gguf_dir / DEFAULT_GGUF_FILENAME).resolve()
+        base_mmproj_path = (gguf_dir / DEFAULT_GGUF_MMPROJ_FILENAME).resolve()
 
-    if normalized_role is LlamaServerRole.OCR:
+    if normalized_role in (LlamaServerRole.OCR, LlamaServerRole.DETECTOR):
         return LlamaServerRoleAssets(
             role=normalized_role,
             model_path=model_path,
@@ -1031,12 +1045,6 @@ def resolve_llama_server_role_assets(
             role=normalized_role,
             model_path=model_path,
             mmproj_path=fast_mmproj_path,
-        )
-    if normalized_role is LlamaServerRole.DETECTOR:
-        return LlamaServerRoleAssets(
-            role=normalized_role,
-            model_path=model_path,
-            mmproj_path=base_mmproj_path,
         )
     raise RuntimeError(
         "The corrector runtime assets are not provisioned by core setup yet. "
@@ -1341,11 +1349,25 @@ def request_llama_server_ocr_response(
     )
     with urllib.request.urlopen(request, timeout=60) as response:
         _raise_if_runtime_cancelled(cancel_event, stage="runtime OCR request")
-        parsed = json.loads(response.read().decode("utf-8"))
+        try:
+            parsed = json.loads(response.read().decode("utf-8"))
+        except (IncompleteRead, UnicodeDecodeError, json.JSONDecodeError):
+            if spec.role != LlamaServerRole.CORRECTOR:
+                raise
+            parsed = None
+    choices = parsed.get("choices") if isinstance(parsed, dict) else None
+    choice = choices[0] if isinstance(choices, list) and choices else None
+    message = choice.get("message") if isinstance(choice, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, str):
+        if spec.role == LlamaServerRole.CORRECTOR:
+            return LlamaServerOCRResponse(text="", finish_reason="invalid_response", completion_tokens=None)
+        raise ValueError("llama-server returned no text content")
+    usage = parsed.get("usage")
     return LlamaServerOCRResponse(
-        text=str(parsed["choices"][0]["message"]["content"]).strip(),
-        finish_reason=parsed["choices"][0].get("finish_reason"),
-        completion_tokens=parsed.get("usage", {}).get("completion_tokens"),
+        text=content.strip(),
+        finish_reason=choice.get("finish_reason"),
+        completion_tokens=usage.get("completion_tokens") if isinstance(usage, dict) else None,
     )
 
 
